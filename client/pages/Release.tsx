@@ -1,6 +1,6 @@
 /**
  * client/pages/Release.tsx
- * @Description: 开发调试向导 —— 对一个项目目录执行开发调试流程
+ * @Description: 升级构建向导 —— 对一个项目目录执行升级构建流程
  *
  * 五步各自可选：
  *   1. 修改版本号（可多选具体文件）  2. 构建   3. 提取产物   4. git 提交   5. 推送
@@ -447,7 +447,7 @@ const Release: React.FC = () => {
     }
 
     setRunning(false);
-    showMsg('发布流程完成', 'success', 3000);
+    showMsg('升级构建完成', 'success', 3000);
     // 刷新 git 状态
     try {
       setGit(await invoke<GitStatus>('git_status', { root: info.root }));

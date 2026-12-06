@@ -47,8 +47,8 @@ export const sidebarItems: SidebarItem[] = [
   },
   {
     id: 'release',
-    label: '开发调试',
-    icon: '🛠️',
+    label: '升级构建',
+    icon: '🚀',
     order: 6,
     source: 'local',
   },

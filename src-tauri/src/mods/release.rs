@@ -1,5 +1,5 @@
 /* src-tauri/src/mods/release.rs
-description: 「版本发布」模块 —— 对一个项目目录执行版本发布流程
+description: 「升级构建」模块 —— 对一个项目目录执行升级构建流程
 
 支持三类项目（按目录下的配置文件识别）：
   Tauri  package.json + src-tauri/tauri.conf.json + src-tauri/Cargo.toml
@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_notification::NotificationExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use rusqlite::{params, Connection};
@@ -946,6 +947,21 @@ pub async fn run_build(
                 code,
             },
         );
+
+        // 子进程结束后向 Windows 发送系统通知；页面切走也不影响。
+        if !cancelled {
+            let body = if ok {
+                "升级构建已完成"
+            } else {
+                "升级构建失败"
+            };
+            let _ = app_task
+                .notification()
+                .builder()
+                .title("升级构建")
+                .body(body)
+                .show();
+        }
 
         let _ = tx.send(if cancelled {
             Err("构建已取消".to_string())

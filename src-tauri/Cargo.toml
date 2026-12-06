@@ -3,7 +3,7 @@ authors = ["fofow"]
 description = "Red wind tool library"
 edition = "2021"
 name = "red-wind"
-version = "0.7.12"
+version = "0.7.13"
 [[bin]]
 name = "wind-project"
 path = "src/main.rs"
@@ -17,6 +17,7 @@ encoding_rs = "0.8"
 tauri-plugin-opener = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "=2.4.0"
 rusqlite = {version = "0.39.0", features = ["bundled"] }
 serde = {version = "1", features = ["derive"] }
 serde_json = "1"

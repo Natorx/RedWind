@@ -556,7 +556,8 @@ pub fn scan_project(root: String) -> Result<ProjectInfo, String> {
         Vec<String>,
     ) = match kind {
         ProjectKind::Tauri => (
-            "npx tauri build".to_string(),
+            // 不用 npx：在 pnpm 的 node_modules 布局下，npx 会把 CLI 路径解析到项目上一级
+            "pnpm exec tauri build".to_string(),
             String::new(),
             "src-tauri/target/release/bundle/nsis".to_string(),
             vec![

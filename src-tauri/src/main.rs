@@ -100,6 +100,8 @@ fn main() {
             mods::release::cancel_build,
             mods::release::get_build_status,
             mods::release::open_build_progress_window,
+            mods::release::find_latest_installer,
+            mods::release::run_installer,
             mods::release::extract_artifacts,
             mods::release::git_commit,
             mods::release::git_push,

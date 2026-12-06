@@ -22,8 +22,9 @@ description: 「升级构建」模块 —— 对一个项目目录执行升级�
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::SystemTime;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -1034,6 +1035,87 @@ pub async fn cancel_build(state: State<'_, ReleaseState>) -> Result<bool, String
         }
         None => Ok(false),
     }
+}
+
+// ==================== 命令：新版本安装 ====================
+
+/// 在提取目录里找最新的 exe / msi 安装包
+#[tauri::command]
+pub fn find_latest_installer(dir: String) -> Result<Option<String>, String> {
+    let dir = dir.trim();
+    if dir.is_empty() {
+        return Ok(None);
+    }
+
+    let path = PathBuf::from(dir);
+    if !path.is_dir() {
+        return Ok(None);
+    }
+
+    let mut latest: Option<(SystemTime, PathBuf)> = None;
+    let entries = std::fs::read_dir(&path).map_err(|e| format!("读取安装包目录失败：{e}"))?;
+    for entry in entries.flatten() {
+        let candidate = entry.path();
+        if !candidate.is_file() {
+            continue;
+        }
+        let ext = candidate
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if ext != "exe" && ext != "msi" {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        if latest
+            .as_ref()
+            .map(|(time, _)| modified > *time)
+            .unwrap_or(true)
+        {
+            latest = Some((modified, candidate));
+        }
+    }
+
+    Ok(latest.map(|(_, path)| path.to_string_lossy().to_string()))
+}
+
+/// 启动新版本安装程序；安装器作为独立进程运行，不阻塞本应用
+#[tauri::command]
+pub fn run_installer(path: String) -> Result<String, String> {
+    let installer = PathBuf::from(path.trim());
+    if !installer.is_file() {
+        return Err(format!("安装包不存在：{}", installer.display()));
+    }
+
+    let ext = installer
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+
+    let mut command = if ext == "msi" {
+        let mut cmd = Command::new("msiexec");
+        cmd.arg("/i").arg(&installer);
+        cmd
+    } else if ext == "exe" {
+        Command::new(&installer)
+    } else {
+        return Err("只支持 exe / msi 安装包".to_string());
+    };
+
+    command
+        .spawn()
+        .map_err(|e| format!("启动安装程序失败：{e}"))?;
+
+    let name = installer
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("安装程序");
+    Ok(format!("已启动安装程序：{name}"))
 }
 
 // ==================== 命令：提取产物 ====================

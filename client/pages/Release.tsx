@@ -22,9 +22,6 @@ import {
   Loader2,
   GitBranch,
   Package,
-  Tag,
-  Upload,
-  Terminal,
   RefreshCw,
   AlertTriangle,
   Save,
@@ -140,6 +137,7 @@ const Release: React.FC = () => {
   const [doExtract, setDoExtract] = useState(true);
   const [doCommit, setDoCommit] = useState(true);
   const [doPush, setDoPush] = useState(true);
+  const [doInstall, setDoInstall] = useState(false);
 
   /* ---------- 各步骤参数 ---------- */
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
@@ -149,11 +147,12 @@ const Release: React.FC = () => {
   const [extractTo, setExtractTo] = useState('');
   const [commitMessage, setCommitMessage] = useState('');
   const [forcePush, setForcePush] = useState(false);
+  const [installPath, setInstallPath] = useState('');
 
   /* ---------- 执行状态 ---------- */
   const [running, setRunning] = useState(false);
   const [steps, setSteps] = useState<Record<number, StepStatus>>({});
-  /** 左侧当前选中的步骤（1-4），右侧只渲染该项的详情 */
+  /** 左侧当前选中的步骤（1-5），右侧只渲染该项的详情 */
   const [activeStep, setActiveStep] = useState(1);
   const [log, setLog] = useState<string[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
@@ -268,6 +267,7 @@ const Release: React.FC = () => {
       setBuildCommand(p.build_command);
       setArtifactDir(p.artifact_dir);
       setExtractTo(p.kind === 'unknown' ? '' : `${p.root}\\release`);
+      setInstallPath('');
       setSelectedFiles(
         new Set(
           p.version_targets.filter((t) => t.recommended).map((t) => t.path),
@@ -294,8 +294,9 @@ const Release: React.FC = () => {
   };
 
   /* ---------- 执行 ---------- */
-  const anyEnabled = doVersion || doBuild || doExtract || doCommit || doPush;
-  const enabledCount = [doVersion, doBuild, doCommit, doPush].filter(
+  const anyEnabled =
+    doVersion || doBuild || doExtract || doCommit || doPush || doInstall;
+  const enabledCount = [doVersion, doBuild, doCommit, doPush, doInstall].filter(
     Boolean,
   ).length;
   const doneCount = useMemo(
@@ -446,6 +447,37 @@ const Release: React.FC = () => {
       setStep(stepNo, { state: 'skipped', detail: '未启用' });
     }
 
+    // 5. 执行新版本安装
+    if (doInstall) {
+      const ok = await step('执行新版本安装', async () => {
+        let target = installPath.trim();
+        if (!target) {
+          if (!doBuild || !doExtract) {
+            throw new Error('未启用构建+提取产物，请手动选择新版本安装包');
+          }
+          const found = await invoke<string | null>('find_latest_installer', {
+            dir: extractTo.trim(),
+          });
+          if (!found) {
+            throw new Error('未找到安装包：请填写安装包路径，或先提取产物');
+          }
+          target = found;
+          setInstallPath(found);
+        }
+        appendLog('  ' + target);
+        const out = await invoke<string>('run_installer', { path: target });
+        appendLog('  ' + out);
+        return out;
+      });
+      if (!ok) {
+        setRunning(false);
+        return;
+      }
+    } else {
+      stepNo += 1;
+      setStep(stepNo, { state: 'skipped', detail: '未启用' });
+    }
+
     setRunning(false);
     showMsg('升级构建完成', 'success', 3000);
     // 刷新 git 状态
@@ -480,6 +512,20 @@ const Release: React.FC = () => {
       if (typeof picked === 'string') setExtractTo(picked);
     } catch (e) {
       showMsg(`选择目录失败：${String(e)}`, 'error');
+    }
+  };
+
+  const chooseInstaller = async () => {
+    try {
+      const picked = await open({
+        directory: false,
+        multiple: false,
+        title: '选择新版本安装包',
+        filters: [{ name: '安装包', extensions: ['exe', 'msi'] }],
+      });
+      if (typeof picked === 'string') setInstallPath(picked);
+    } catch (e) {
+      showMsg(`选择安装包失败：${String(e)}`, 'error');
     }
   };
 
@@ -720,6 +766,8 @@ const Release: React.FC = () => {
                     active={activeStep === 1}
                     onClick={() => setActiveStep(1)}
                     enabled={doVersion}
+                    onToggle={setDoVersion}
+                    disabled={running}
                     status={steps[1]}
                     title="版本号"
                     extra={
@@ -732,6 +780,8 @@ const Release: React.FC = () => {
                     active={activeStep === 2}
                     onClick={() => setActiveStep(2)}
                     enabled={doBuild}
+                    onToggle={setDoBuild}
+                    disabled={running}
                     status={steps[2]}
                     title="构建项目"
                     extra={
@@ -744,6 +794,8 @@ const Release: React.FC = () => {
                     active={activeStep === 3}
                     onClick={() => setActiveStep(3)}
                     enabled={doCommit}
+                    onToggle={setDoCommit}
+                    disabled={running}
                     status={steps[3]}
                     title="git 提交"
                   />
@@ -751,8 +803,28 @@ const Release: React.FC = () => {
                     active={activeStep === 4}
                     onClick={() => setActiveStep(4)}
                     enabled={doPush}
+                    onToggle={setDoPush}
+                    disabled={running}
                     status={steps[4]}
                     title="github 推送"
+                  />
+                  <AnchorRow
+                    active={activeStep === 5}
+                    onClick={() => setActiveStep(5)}
+                    enabled={doInstall}
+                    onToggle={setDoInstall}
+                    disabled={running}
+                    status={steps[5]}
+                    title="执行新版本安装"
+                    extra={
+                      doInstall
+                        ? installPath.trim()
+                          ? (installPath.split(/[\\/]/).pop() ?? '安装包')
+                          : doBuild && doExtract
+                            ? '自动选择最新安装包'
+                            : '请选择安装包'
+                        : ''
+                    }
                   />
                 </ul>
               </nav>
@@ -760,15 +832,7 @@ const Release: React.FC = () => {
               {/* 右侧：只渲染当前选中项的详情 */}
               <div className="flex-1 min-w-0 w-full">
                 {activeStep === 1 && (
-                  <StepCard
-                    no={1}
-                    title="版本号"
-                    icon={<Tag size={15} />}
-                    enabled={doVersion}
-                    onToggle={setDoVersion}
-                    disabled={running}
-                    status={steps[1]}
-                  >
+                  <StepCard enabled={doVersion}>
                     <div className="flex items-center gap-3 mb-2">
                       <span className="text-xs text-neutral-500">新版本号</span>
                       <input
@@ -819,15 +883,7 @@ const Release: React.FC = () => {
                 )}
 
                 {activeStep === 2 && (
-                  <StepCard
-                    no={2}
-                    title="构建项目"
-                    icon={<Terminal size={15} />}
-                    enabled={doBuild}
-                    onToggle={setDoBuild}
-                    disabled={running}
-                    status={steps[2]}
-                  >
+                  <StepCard enabled={doBuild}>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-neutral-500 shrink-0">
                         命令
@@ -912,15 +968,7 @@ const Release: React.FC = () => {
                 )}
 
                 {activeStep === 3 && (
-                  <StepCard
-                    no={3}
-                    title="git 提交"
-                    icon={<GitBranch size={15} />}
-                    enabled={doCommit}
-                    onToggle={setDoCommit}
-                    disabled={running}
-                    status={steps[3]}
-                  >
+                  <StepCard enabled={doCommit}>
                     <textarea
                       value={commitMessage}
                       onChange={(e) => setCommitMessage(e.target.value)}
@@ -937,15 +985,7 @@ const Release: React.FC = () => {
                 )}
 
                 {activeStep === 4 && (
-                  <StepCard
-                    no={4}
-                    title="github 推送"
-                    icon={<Upload size={15} />}
-                    enabled={doPush}
-                    onToggle={setDoPush}
-                    disabled={running}
-                    status={steps[4]}
-                  >
+                  <StepCard enabled={doPush}>
                     <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
                       <input
                         type="checkbox"
@@ -958,6 +998,44 @@ const Release: React.FC = () => {
                     <p className="text-[0.688rem] text-neutral-500 mt-1">
                       推送到当前分支的上游
                       {git?.upstream ? `（${git.upstream}）` : ''}
+                    </p>
+                  </StepCard>
+                )}
+
+                {activeStep === 5 && (
+                  <StepCard enabled={doInstall}>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-neutral-500 shrink-0">
+                        安装包
+                      </span>
+                      <input
+                        value={installPath}
+                        onChange={(e) => setInstallPath(e.target.value)}
+                        disabled={running}
+                        placeholder="留空自动使用提取目录中最新的 exe / msi"
+                        className="flex-1 px-3 py-1.5 text-xs bg-neutral-800 border border-red-500/20
+                          rounded-lg text-neutral-200 placeholder-neutral-600 outline-none
+                          focus:border-red-500/60 font-mono"
+                      />
+                      <button
+                        onClick={() => void chooseInstaller()}
+                        disabled={running}
+                        className="p-1.5 rounded-lg bg-neutral-700 text-neutral-200
+                          cursor-pointer border-none hover:bg-neutral-600 disabled:opacity-50"
+                        title="选择安装包"
+                      >
+                        <FolderOpen size={14} />
+                      </button>
+                    </div>
+                    <p className="text-[0.688rem] text-neutral-500 mt-1.5">
+                      留空时
+                      {doBuild && doExtract
+                        ? '从提取目录自动选择最新的 .exe / .msi'
+                        : '需要手动选择安装包（未启用构建+提取）'}
+                      ；安装程序会以独立进程启动，不阻塞构建流程。
+                    </p>
+                    <p className="text-[0.688rem] text-neutral-500 mt-1 break-all">
+                      提取目录：{extractTo || '未填写'}
                     </p>
                   </StepCard>
                 )}
@@ -1039,11 +1117,15 @@ const Release: React.FC = () => {
 
                 {/* 步骤进度 */}
                 <ul className="flex flex-col gap-1.5 mb-3">
-                  {[1, 2, 3, 4].map((n) => {
+                  {[1, 2, 3, 4, 5].map((n) => {
                     const s = steps[n];
-                    const enabled = [doVersion, doBuild, doCommit, doPush][
-                      n - 1
-                    ];
+                    const enabled = [
+                      doVersion,
+                      doBuild,
+                      doCommit,
+                      doPush,
+                      doInstall,
+                    ][n - 1];
                     return (
                       <li key={n} className="flex items-start gap-2 text-xs">
                         <StepIcon
@@ -1058,9 +1140,13 @@ const Release: React.FC = () => {
                           >
                             {n}.{' '}
                             {
-                              ['版本号', '构建项目', 'git 提交', 'github 推送'][
-                                n - 1
-                              ]
+                              [
+                                '版本号',
+                                '构建项目',
+                                'git 提交',
+                                'github 推送',
+                                '执行新版本安装',
+                              ][n - 1]
                             }
                           </span>
                           {s?.detail && (
@@ -1222,52 +1308,70 @@ const Release: React.FC = () => {
 
 /* ==================== 子组件 ==================== */
 
-/** 左侧步骤行：点击切换右侧详情 */
+/** 左侧步骤行：点击切换右侧详情；右侧复选框控制该步骤是否启用 */
 const AnchorRow: React.FC<{
   active: boolean;
   onClick: () => void;
   enabled: boolean;
+  onToggle: (value: boolean) => void;
+  disabled?: boolean;
   status?: StepStatus;
   title: string;
   /** 副标题，如版本号变化、构建命令 */
   extra?: string;
-}> = ({ active, onClick, enabled, status, title, extra }) => (
+}> = ({
+  active,
+  onClick,
+  enabled,
+  onToggle,
+  disabled = false,
+  status,
+  title,
+  extra,
+}) => (
   <li>
-    <button
-      onClick={onClick}
-      className={`w-full flex items-start gap-2 px-3 py-2 rounded-lg text-xs text-left
-          border-none cursor-pointer transition-colors ${
-            active
-              ? 'bg-red-500/15 text-white'
-              : enabled
-                ? 'bg-transparent text-neutral-300 hover:bg-white/[0.05]'
-                : 'bg-transparent text-neutral-600 hover:bg-white/[0.03]'
-          }`}
+    <div
+      className={`w-full flex items-start gap-2 px-3 py-2 rounded-lg text-xs transition-colors ${
+        active
+          ? 'bg-red-500/15 text-white'
+          : enabled
+            ? 'bg-transparent text-neutral-300 hover:bg-white/[0.05]'
+            : 'bg-transparent text-neutral-600 hover:bg-white/[0.03]'
+      }`}
     >
-      <StepIcon state={status?.state ?? 'idle'} enabled={enabled} />
-      <span className="min-w-0 flex-1">
-        <span className="block">{title}</span>
-        {extra && (
-          <span className="block text-[0.625rem] text-neutral-500 font-mono truncate mt-0.5">
-            {extra}
-          </span>
-        )}
-      </span>
-    </button>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex min-w-0 flex-1 items-start gap-2 cursor-pointer text-left"
+      >
+        <StepIcon state={status?.state ?? 'idle'} enabled={enabled} />
+        <span className="min-w-0 flex-1">
+          <span className="block">{title}</span>
+          {extra && (
+            <span className="block text-[0.625rem] text-neutral-500 font-mono truncate mt-0.5">
+              {extra}
+            </span>
+          )}
+        </span>
+      </button>
+      <input
+        type="checkbox"
+        checked={enabled}
+        disabled={disabled}
+        onChange={(e) => onToggle(e.target.checked)}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`启用${title}`}
+        className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+      />
+    </div>
   </li>
 );
 
-/** 步骤卡片：带启用开关 */
+/** 右侧步骤内容：标题和启用开关已移到左侧步骤卡片 */
 const StepCard: React.FC<{
-  no: number;
-  title: string;
-  icon: React.ReactNode;
   enabled: boolean;
-  onToggle: (v: boolean) => void;
-  disabled: boolean;
-  status?: StepStatus;
   children: React.ReactNode;
-}> = ({ no, title, icon, enabled, onToggle, disabled, status, children }) => (
+}> = ({ enabled, children }) => (
   <section
     className={`rounded-xl border p-3.5 transition-colors ${
       enabled
@@ -1275,24 +1379,6 @@ const StepCard: React.FC<{
         : 'bg-neutral-900/40 border-white/[0.06]'
     }`}
   >
-    <header className="flex items-center gap-2 mb-2.5">
-      <input
-        type="checkbox"
-        checked={enabled}
-        disabled={disabled}
-        onChange={(e) => onToggle(e.target.checked)}
-        className="cursor-pointer"
-      />
-      <span className={enabled ? 'text-red-400' : 'text-neutral-600'}>
-        {icon}
-      </span>
-      <h3
-        className={`text-sm font-medium ${enabled ? 'text-white' : 'text-neutral-500'}`}
-      >
-        {no}. {title}
-      </h3>
-      {status && <StepIcon state={status.state} enabled={enabled} />}
-    </header>
     <div className={enabled ? '' : 'opacity-40 pointer-events-none'}>
       {children}
     </div>

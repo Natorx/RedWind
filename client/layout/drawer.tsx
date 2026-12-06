@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import Drawer from '../components/Drawer';
 import Modal from '../components/Modal';
-import { useUiStore } from '../stores/ui';
 import { useAccountStore } from '../stores/account'; // 引入账号 store
 import avatar from '../assets/avatar.jpg';
 import useAppStore from '../stores/app';
@@ -20,8 +19,6 @@ export const DrawerPage: React.FC = () => {
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-
-  const toggleSidebar = useUiStore((state) => state.toggleSidebar);
 
   // 登录处理
   const handleLogin = async () => {
@@ -103,7 +100,6 @@ export const DrawerPage: React.FC = () => {
 
           {/* 设置选项 */}
           <div className="space-y-2">
-
             {/* 刷新应用 */}
             <div
               className="setting-item p-3 hover:bg-red-500/10 rounded-lg cursor-pointer transition-all duration-200 border border-transparent hover:border-red-500/30"
@@ -113,15 +109,6 @@ export const DrawerPage: React.FC = () => {
             >
               <span className="text-neutral-300 hover:text-red-400 transition-colors">
                 刷新应用
-              </span>
-            </div>
-            {/* 切换模式 */}
-            <div
-              className="setting-item p-3 hover:bg-red-500/10 rounded-lg cursor-pointer transition-all duration-200 border border-transparent hover:border-red-500/30"
-              onClick={toggleSidebar}
-            >
-              <span className="text-neutral-300 hover:text-red-400 transition-colors">
-                切换模式
               </span>
             </div>
 
@@ -211,7 +198,6 @@ export const DrawerPage: React.FC = () => {
         title="扩展管理"
       >
         <div className="space-y-4 bg-gradient-to-br from-neutral-900 to-red-950 p-6 rounded-xl">
-
           <div className="text-neutral-400 p-6 bg-neutral-800/30 rounded-lg border border-red-500/20 text-center">
             <div className="text-4xl mb-3">🔧</div>
             <div className="font-medium">扩展设置内容</div>

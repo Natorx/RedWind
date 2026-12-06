@@ -67,12 +67,21 @@ interface ProcessInfo {
   windowTitle: string;
 }
 
-type SortKey = 'pid' | 'name' | 'memoryKb' | 'totalWrittenBytes' | 'totalReadBytes';
+type SortKey =
+  | 'pid'
+  | 'name'
+  | 'memoryKb'
+  | 'totalWrittenBytes'
+  | 'totalReadBytes';
 
 // ==========================================
 //       系统资源卡片（CPU / 内存 / 硬盘 / 网络）
 // ==========================================
-const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) => {
+const SystemResourcesCard = ({
+  hardware,
+}: {
+  hardware: HardwareInfo | null;
+}) => {
   // 生成所有资源条目
   const resources = [];
 
@@ -84,8 +93,18 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
       used: `${hardware.cpu_usage.toFixed(0)}%`,
       total: '',
       percent: hardware.cpu_usage,
-      color: hardware.cpu_usage > 80 ? 'text-red-400' : hardware.cpu_usage > 60 ? 'text-orange-400' : 'text-green-400',
-      barColor: hardware.cpu_usage > 80 ? 'bg-red-500' : hardware.cpu_usage > 60 ? 'bg-orange-500' : 'bg-green-500',
+      color:
+        hardware.cpu_usage > 80
+          ? 'text-red-400'
+          : hardware.cpu_usage > 60
+            ? 'text-orange-400'
+            : 'text-green-400',
+      barColor:
+        hardware.cpu_usage > 80
+          ? 'bg-red-500'
+          : hardware.cpu_usage > 60
+            ? 'bg-orange-500'
+            : 'bg-green-500',
       iconColor: 'bg-blue-500/20 text-blue-400',
     });
   }
@@ -106,9 +125,27 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
   }
 
   // 3. 所有磁盘（每个挂载点单独一行）
-  const diskColors = ['text-purple-400', 'text-blue-400', 'text-orange-400', 'text-red-400', 'text-teal-400'];
-  const diskBarColors = ['bg-purple-500', 'bg-blue-500', 'bg-orange-500', 'bg-red-500', 'bg-teal-500'];
-  const diskIconColors = ['bg-purple-500/20 text-purple-400', 'bg-blue-500/20 text-blue-400', 'bg-orange-500/20 text-orange-400', 'bg-red-500/20 text-red-400', 'bg-teal-500/20 text-teal-400'];
+  const diskColors = [
+    'text-purple-400',
+    'text-blue-400',
+    'text-orange-400',
+    'text-red-400',
+    'text-teal-400',
+  ];
+  const diskBarColors = [
+    'bg-purple-500',
+    'bg-blue-500',
+    'bg-orange-500',
+    'bg-red-500',
+    'bg-teal-500',
+  ];
+  const diskIconColors = [
+    'bg-purple-500/20 text-purple-400',
+    'bg-blue-500/20 text-blue-400',
+    'bg-orange-500/20 text-orange-400',
+    'bg-red-500/20 text-red-400',
+    'bg-teal-500/20 text-teal-400',
+  ];
   if (hardware?.disks) {
     hardware.disks.forEach((disk, idx) => {
       const used = disk.total_space - disk.available_space;
@@ -134,8 +171,8 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
         label: net.name,
         icon: Activity,
         used: `↓ ${formatBytes(net.total_received)}  ↑ ${formatBytes(net.total_transmitted)}`,
-        total: '',                 // 网络不显示总量
-        percent: null,             // 无进度条
+        total: '', // 网络不显示总量
+        percent: null, // 无进度条
         color: 'text-blue-400',
         barColor: '',
         iconColor: 'bg-blue-500/20 text-blue-400',
@@ -162,7 +199,9 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
                     <IconComponent className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-neutral-200 truncate">{res.label}</p>
+                    <p className="text-sm font-medium text-neutral-200 truncate">
+                      {res.label}
+                    </p>
                     {/* 仅当有 percent 时显示进度条 */}
                     {res.percent !== null && (
                       <div className="w-full bg-neutral-700 rounded-full h-1.5 mt-1">
@@ -175,9 +214,13 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
                   </div>
                 </div>
                 <div className="text-right ml-3 flex-shrink-0">
-                  <span className={`text-sm font-semibold ${res.color}`}>{res.used}</span>
+                  <span className={`text-sm font-semibold ${res.color}`}>
+                    {res.used}
+                  </span>
                   {res.total && (
-                    <span className="text-xs text-neutral-500 ml-1">/ {res.total}</span>
+                    <span className="text-xs text-neutral-500 ml-1">
+                      / {res.total}
+                    </span>
                   )}
                 </div>
               </div>
@@ -188,7 +231,6 @@ const SystemResourcesCard = ({ hardware }: { hardware: HardwareInfo | null }) =>
     </div>
   );
 };
-
 
 // ==========================================
 //          进程列表表格（替换原图表）
@@ -207,7 +249,10 @@ const ProcessTable = () => {
       .then((result) => {
         setProcesses(result);
         if (result.length > 0) {
-          maxMemoryKb.current = Math.max(...result.map(p => p.memoryKb), 1024 * 1024);
+          maxMemoryKb.current = Math.max(
+            ...result.map((p) => p.memoryKb),
+            1024 * 1024,
+          );
         }
       })
       .catch(console.error)
@@ -235,7 +280,9 @@ const ProcessTable = () => {
 
   const handleSort = (key: SortKey) => {
     setSortKey(key);
-    setSortOrder(prev => (sortKey === key && prev === 'asc' ? 'desc' : 'asc'));
+    setSortOrder((prev) =>
+      sortKey === key && prev === 'asc' ? 'desc' : 'asc',
+    );
   };
 
   const getSorted = () => {
@@ -243,9 +290,17 @@ const ProcessTable = () => {
     sorted.sort((a, b) => {
       let aVal: any, bVal: any;
       switch (sortKey) {
-        case 'pid': aVal = parseInt(a.pid); bVal = parseInt(b.pid); break;
-        case 'name': aVal = a.name.toLowerCase(); bVal = b.name.toLowerCase(); break;
-        default: aVal = a[sortKey]; bVal = b[sortKey];
+        case 'pid':
+          aVal = parseInt(a.pid);
+          bVal = parseInt(b.pid);
+          break;
+        case 'name':
+          aVal = a.name.toLowerCase();
+          bVal = b.name.toLowerCase();
+          break;
+        default:
+          aVal = a[sortKey];
+          bVal = b[sortKey];
       }
       if (aVal < bVal) return sortOrder === 'asc' ? -1 : 1;
       if (aVal > bVal) return sortOrder === 'asc' ? 1 : -1;
@@ -259,7 +314,9 @@ const ProcessTable = () => {
       <div className="flex justify-between items-center mb-4">
         <h3 className="text-lg font-semibold text-neutral-100">GUI 应用</h3>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-neutral-400">共 {processes.length} 个应用进程</span>
+          <span className="text-xs text-neutral-400">
+            共 {processes.length} 个应用进程
+          </span>
         </div>
       </div>
       <div className="overflow-auto max-h-96 custom-scrollbar scroll-none">
@@ -267,7 +324,9 @@ const ProcessTable = () => {
           <thead className="bg-red-500/10 sticky top-0">
             <tr>
               {/* 操作列：加宽到 w-24 */}
-              <th className="px-2 py-1.5 border border-red-500/20 text-center w-24 text-neutral-200">操作</th>
+              <th className="px-2 py-1.5 border border-red-500/20 text-center w-24 text-neutral-200">
+                操作
+              </th>
               {/* PID 列：加宽到 w-20 */}
               <th
                 className="px-2 py-1.5 border border-red-500/20 text-left cursor-pointer hover:bg-red-500/20 w-20 text-neutral-200"
@@ -287,31 +346,47 @@ const ProcessTable = () => {
                 className="px-2 py-1.5 border border-red-500/20 text-left cursor-pointer hover:bg-red-500/20 w-36 text-neutral-200"
                 onClick={() => handleSort('memoryKb')}
               >
-                内存 {sortKey === 'memoryKb' && (sortOrder === 'asc' ? '▲' : '▼')}
+                内存{' '}
+                {sortKey === 'memoryKb' && (sortOrder === 'asc' ? '▲' : '▼')}
               </th>
               {/* 总写入、总读取保持 w-24 */}
               <th
                 className="px-2 py-1.5 border border-red-500/20 text-right cursor-pointer hover:bg-red-500/20 w-24 text-neutral-200"
                 onClick={() => handleSort('totalWrittenBytes')}
               >
-                总写入 {sortKey === 'totalWrittenBytes' && (sortOrder === 'asc' ? '▲' : '▼')}
+                总写入{' '}
+                {sortKey === 'totalWrittenBytes' &&
+                  (sortOrder === 'asc' ? '▲' : '▼')}
               </th>
               <th
                 className="px-2 py-1.5 border border-red-500/20 text-right cursor-pointer hover:bg-red-500/20 w-24 text-neutral-200"
                 onClick={() => handleSort('totalReadBytes')}
               >
-                总读取 {sortKey === 'totalReadBytes' && (sortOrder === 'asc' ? '▲' : '▼')}
+                总读取{' '}
+                {sortKey === 'totalReadBytes' &&
+                  (sortOrder === 'asc' ? '▲' : '▼')}
               </th>
             </tr>
           </thead>
           <tbody>
             {getSorted().map((proc, idx) => {
-              const memPercent = Math.min((proc.memoryKb / maxMemoryKb.current) * 100, 100);
+              const memPercent = Math.min(
+                (proc.memoryKb / maxMemoryKb.current) * 100,
+                100,
+              );
               return (
-                <tr key={idx} className="hover:bg-red-500/5 border-b border-red-500/10">
+                <tr
+                  key={idx}
+                  className="hover:bg-red-500/5 border-b border-red-500/10"
+                >
                   <td className="px-2 py-1 border border-red-500/20 text-center">
                     <button
-                      onClick={() => handleKillProcess(proc.pid, proc.displayName || proc.name)}
+                      onClick={() =>
+                        handleKillProcess(
+                          proc.pid,
+                          proc.displayName || proc.name,
+                        )
+                      }
                       disabled={killingPid === proc.pid}
                       className={`
                         px-1.5 py-0.5 rounded text-xs font-medium transition-colors w-full
@@ -322,7 +397,9 @@ const ProcessTable = () => {
                       {killingPid === proc.pid ? '⏳' : '关闭'}
                     </button>
                   </td>
-                  <td className="px-2 py-1 border border-red-500/20 font-mono text-neutral-300">{proc.pid}</td>
+                  <td className="px-2 py-1 border border-red-500/20 font-mono text-neutral-300">
+                    {proc.pid}
+                  </td>
                   {/* 名称单元格：优先显示应用名/窗口标题，悬停显示进程名 */}
                   <td
                     className="px-2 py-1 border border-red-500/20 truncate max-w-[180px] text-neutral-300"
@@ -330,12 +407,16 @@ const ProcessTable = () => {
                   >
                     {proc.displayName || proc.name}
                     {proc.displayName && proc.displayName !== proc.name && (
-                      <span className="ml-1 text-xs text-neutral-500">({proc.name})</span>
+                      <span className="ml-1 text-xs text-neutral-500">
+                        ({proc.name})
+                      </span>
                     )}
                   </td>
                   <td className="px-2 py-1 border border-red-500/20">
                     <div className="flex items-center gap-1">
-                      <span className="font-mono w-16 text-right text-xs text-neutral-300">{formatMemory(proc.memoryKb)}</span>
+                      <span className="font-mono w-16 text-right text-xs text-neutral-300">
+                        {formatMemory(proc.memoryKb)}
+                      </span>
                       <div className="flex-1 bg-neutral-700 rounded-full h-1.5">
                         <div
                           className="bg-green-500 rounded-full h-1.5 transition-all"
@@ -344,8 +425,12 @@ const ProcessTable = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="px-2 py-1 border border-red-500/20 text-right font-mono text-xs text-neutral-300">{formatBytes(proc.totalWrittenBytes)}</td>
-                  <td className="px-2 py-1 border border-red-500/20 text-right font-mono text-xs text-neutral-300">{formatBytes(proc.totalReadBytes)}</td>
+                  <td className="px-2 py-1 border border-red-500/20 text-right font-mono text-xs text-neutral-300">
+                    {formatBytes(proc.totalWrittenBytes)}
+                  </td>
+                  <td className="px-2 py-1 border border-red-500/20 text-right font-mono text-xs text-neutral-300">
+                    {formatBytes(proc.totalReadBytes)}
+                  </td>
                 </tr>
               );
             })}
@@ -355,7 +440,6 @@ const ProcessTable = () => {
     </div>
   );
 };
-
 
 // ==========================================
 //             主仪表盘组件
@@ -385,8 +469,8 @@ const Dashboard = () => {
     };
   }, []);
 
-return (
-    <div className="min-h-screen bg-gradient-to-br from-red-950 to-neutral-900 pt-8">
+  return (
+    <div className="min-h-full bg-gradient-to-br from-red-950 to-neutral-900 pt-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* ========== 左列：音频控制（录音机 + 系统音量 + 应用音量合成器） ========== */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 mb-2">

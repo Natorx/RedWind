@@ -1,9 +1,8 @@
 // App.tsx
 import './styles/main.css';
-import Sidebar from './layout/sidebar';
+import Taskbar from './layout/taskbar';
 import contentMap from './config/contentMap.config';
 import { DrawerPage } from './layout/drawer';
-import Circle from './layout/circle';
 import { MsgContainer, useMsg } from './components/Msg';
 import useAppStore from './stores/app';
 import { useEffect, useRef } from 'react';
@@ -45,15 +44,12 @@ function App() {
 
   return (
     <>
-      <div className="app-container flex h-100vh overflow-hidden rounded-xl">
-        <Sidebar />
-        <main className="main-content scroll-none flex-1 flex flex-col overflow-y-auto">
-          <div className="content-wrapper flex-1">
-            {contentMap[activeItem] ?? contentMap.start}
-          </div>
+      <div className="app-container flex h-screen flex-col overflow-hidden rounded-xl bg-neutral-950">
+        <main className="main-content scroll-none min-h-0 flex-1 overflow-y-auto">
+          {contentMap[activeItem] ?? contentMap.start}
         </main>
+        <Taskbar />
         <DrawerPage />
-        <Circle />
       </div>
       <MsgContainer />
     </>

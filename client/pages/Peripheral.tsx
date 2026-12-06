@@ -332,7 +332,7 @@ const Peripheral: React.FC = () => {
   /* ---------- 渲染 ---------- */
 
   return (
-    <div className="h-screen overflow-y-auto bg-gradient-to-br from-red-950 to-neutral-900 p-4">
+    <div className="h-full overflow-y-auto bg-gradient-to-br from-red-950 to-neutral-900 p-4">
       <div className="max-w-1400px mx-auto px-4 flex flex-col gap-5">
         {/* ==================== 上半：打印机 ==================== */}
         <section

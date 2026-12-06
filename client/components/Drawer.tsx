@@ -18,7 +18,7 @@ const Drawer: React.FC<DrawerProps> = ({
   children,
   position = 'right',
   width = 'w-80 md:w-96',
-  showCloseButton = true
+  showCloseButton = true,
 }) => {
   // 阻止背景滚动
   useEffect(() => {
@@ -69,8 +69,8 @@ const Drawer: React.FC<DrawerProps> = ({
           isOpen
             ? 'translate-x-0'
             : position === 'left'
-            ? '-translate-x-full'
-            : 'translate-x-full'
+              ? '-translate-x-full'
+              : 'translate-x-full'
         }`}
         role="dialog"
         aria-modal="true"
@@ -80,17 +80,16 @@ const Drawer: React.FC<DrawerProps> = ({
           <div className="flex items-center justify-between p-4 border-b border-red-500/30">
             {title && (
               <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                <span className="text-red-500"></span>
                 {title}
               </h2>
             )}
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="p-1 bg-red-500/100 hover:bg-red-500/50 text-white rounded-md transition-all duration-200 border-none cursor-pointer group"
+                className="ml-auto flex h-8 w-8 items-center justify-center rounded-md bg-red-500 text-sm text-white transition-colors hover:bg-red-400 cursor-pointer"
                 aria-label="关闭抽屉"
               >
-                
+                ✕
               </button>
             )}
           </div>

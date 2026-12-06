@@ -17,7 +17,7 @@ type SidebarItem = {
 export const startPage_latestFeatures = [
   { id: 'hardware-lab', label: '硬件实验室', icon: '🧪', date: '2026-12-06' },
   { id: 'dashboard', label: '系统控制', icon: '📊', date: '2025-05-27' },
-  { id: 'typing-practice', label: '打字练习', icon: '⌨️', date: '2025-05-25' },
+  { id: 'typing-practice', label: '引用名句', icon: '📜', date: '2025-05-25' },
 ];
 
 // 固定侧栏（不再从数据库动态加载）
@@ -25,8 +25,8 @@ export const sidebarItems: SidebarItem[] = [
   { id: 'dashboard', label: '系统控制', icon: '📊', order: 1, source: 'local' },
   {
     id: 'typing-practice',
-    label: '打字练习',
-    icon: '⌨️',
+    label: '引用名句',
+    icon: '📜',
     order: 3,
     source: 'local',
   },
@@ -53,13 +53,6 @@ export const sidebarItems: SidebarItem[] = [
     source: 'local',
   },
   {
-    id: 'drives',
-    label: '磁盘测试',
-    icon: '💽',
-    order: 7,
-    source: 'incomplete',
-  },
-  {
     id: 'hardware-lab',
     label: '硬件实验室',
     icon: '🧪',
@@ -79,6 +72,8 @@ export const REMOVED_MODULE_IDS = [
   'serial',
   // 频道模块已归档到 deprecated/
   'channel',
+  // 磁盘测试模块已归档到 deprecated/
+  'drives',
   // 已移除的项目管理模块（原照搬 RedStation）
   'redstation',
 ];

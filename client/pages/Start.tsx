@@ -21,13 +21,15 @@ const StartPage: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full min-h-screen bg-gradient-to-br from-red-950 to-neutral-900 relative overflow-hidden">
+    <div className="flex h-full bg-gradient-to-br from-red-950 to-neutral-900 relative overflow-hidden">
       {/* 边缘特效 - 持续动画 */}
-      <div className={`
+      <div
+        className={`
         absolute inset-0 pointer-events-none z-20
         ${showIntro ? 'opacity-100' : 'opacity-0'}
         transition-opacity duration-500
-      `}>
+      `}
+      >
         {/* 上边缘扫描线 */}
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-red-500 to-transparent animate-scan-top"></div>
         {/* 右边缘扫描线 */}
@@ -36,7 +38,7 @@ const StartPage: React.FC = () => {
         <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-red-500 to-transparent animate-scan-bottom"></div>
         {/* 左边缘扫描线 */}
         <div className="absolute top-0 left-0 bottom-0 w-0.5 bg-gradient-to-b from-transparent via-red-500 to-transparent animate-scan-left"></div>
-        
+
         {/* 四个角的闪光特效 */}
         <div className="absolute top-0 left-0 w-16 h-16 border-t-2 border-l-2 border-red-500/80 rounded-tl-lg animate-pulse-glow"></div>
         <div className="absolute top-0 right-0 w-16 h-16 border-t-2 border-r-2 border-red-500/80 rounded-tr-lg animate-pulse-glow"></div>
@@ -58,7 +60,9 @@ const StartPage: React.FC = () => {
             className="mb-6 inline-block cursor-pointer group"
             onClick={handleLogoClick}
           >
-            <div className={`w-28 h-28 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-red-500 to-red-700 p-0.5 shadow-lg transition-all duration-300 group-hover:scale-105 ${showIntro ? 'animate-logo-pulse' : 'animate-in zoom-in'}`}>
+            <div
+              className={`w-28 h-28 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-red-500 to-red-700 p-0.5 shadow-lg transition-all duration-300 group-hover:scale-105 ${showIntro ? 'animate-logo-pulse' : 'animate-in zoom-in'}`}
+            >
               <div className="w-full h-full rounded-2xl bg-neutral-900 flex items-center justify-center overflow-hidden">
                 <img
                   src={iconSrc}

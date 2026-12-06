@@ -1,5 +1,4 @@
 pub mod clipboard_image;
-pub mod drives;
 pub mod hardinfo;
 pub mod hardware_lab;
 pub mod node_server;

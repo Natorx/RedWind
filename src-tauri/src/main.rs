@@ -49,7 +49,7 @@ fn main() {
             mods::sidebar::add_sidebar_item,
             mods::sidebar::delete_sidebar_item,
             mods::sidebar::update_sidebar_items_order,
-            // 打字练习 - Quotes
+            // 引用名句 - Quotes
             mods::typing::get_all_quotes,
             mods::typing::add_quote,
             mods::typing::update_quote,
@@ -126,9 +126,6 @@ fn main() {
             mods::release::save_release_config,
             mods::release::list_release_configs,
             mods::release::delete_release_config,
-            // 磁盘测试
-            mods::drives::list_drives,
-            mods::drives::list_dir,
             // 硬件实验室 - 部件库
             mods::hardware_lab::list_hardware_components,
             mods::hardware_lab::create_hardware_component,

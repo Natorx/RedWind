@@ -25,3 +25,17 @@
 4. 在 `client/config/contentMap.config.tsx` 恢复页面映射，
    在 `client/config/sidebar.config.ts` 恢复侧栏项（原 order 为 2）。
 5. 从 `REMOVED_MODULE_IDS` 中移除 `'channel'`。
+
+## 磁盘测试（Drives）
+
+- 前端：`client/pages/Drives.tsx`
+- 后端：`src-tauri/src/mods/drives.rs`
+- 恢复方式：
+  1. 把两个文件移回原位置。
+  2. 在 `src-tauri/src/mods.rs` 加回 `pub mod drives;`
+  3. 在 `src-tauri/src/main.rs` 恢复 `mods::drives::list_drives` 与
+     `mods::drives::list_dir` 两个命令。
+  4. 在 `client/config/contentMap.config.tsx` 恢复页面映射，
+     在 `client/config/sidebar.config.ts` 恢复侧栏项（原 order 为 7，
+     source 为 `incomplete`）。
+  5. 从 `REMOVED_MODULE_IDS` 中移除 `'drives'`。

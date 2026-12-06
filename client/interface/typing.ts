@@ -1,5 +1,5 @@
 // client/interface/typing.ts
-// 打字练习（Quotes）的数据结构
+// 引用名句（Quotes）的数据结构
 
 /** 一条 Quote：原文 + 可编辑的译文 */
 export interface Quote {

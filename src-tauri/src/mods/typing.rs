@@ -1,5 +1,5 @@
 /* src-tauri/src/mods/typing.rs
-description: 打字练习（Quotes）—— 收藏 Quote、自动翻译并保存
+description: 引用名句（Quotes）—— 收藏引用、自动翻译并保存
 
 模块定位：
   1. 用户输入一句 Quote，前端调用百度翻译得到译文；

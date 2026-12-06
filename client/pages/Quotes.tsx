@@ -1,10 +1,10 @@
 // client/pages/Quotes.tsx
-// 打字练习（Quotes）
+// 引用名句（Quotes）
 //
 // 交互：
-//   1. 在输入框里写一句 Quote，按下 Enter 调用百度翻译；
+//   1. 在输入框里写一句引用，按下 Enter 调用百度翻译；
 //   2. 译文从右侧抽屉滑出，可直接修改；在译文框里按 Enter 保存；
-//   3. 已保存的 Quotes 收在右上角按钮打开的右侧抽屉里，可编辑 / 删除。
+//   3. 已保存的引用收在右上角按钮打开的右侧抽屉里，可编辑 / 删除。
 //
 // 本页只做 UI 编排，翻译与存储仍走已有的 translate_text / *_quote 命令。
 
@@ -54,7 +54,7 @@ const Quotes: React.FC = () => {
       const list = await invoke<Quote[]>('get_all_quotes');
       setQuotes(list);
     } catch (e) {
-      showMsgRef.current('加载 Quotes 失败：' + String(e), 'error', 4000);
+      showMsgRef.current('加载引用失败：' + String(e), 'error', 4000);
     } finally {
       setLoading(false);
     }
@@ -94,7 +94,7 @@ const Quotes: React.FC = () => {
   const translate = async () => {
     const text = content.trim();
     if (!text) {
-      showMsgRef.current('请先输入 Quote', 'error', 2500);
+      showMsgRef.current('请先输入引用内容', 'error', 2500);
       return;
     }
 
@@ -142,13 +142,13 @@ const Quotes: React.FC = () => {
           content: text,
           translation: translation.trim(),
         });
-        showMsgRef.current('Quote 已更新', 'success', 2000);
+        showMsgRef.current('引用已更新', 'success', 2000);
       } else {
         await invoke<Quote>('add_quote', {
           content: text,
           translation: translation.trim(),
         });
-        showMsgRef.current('Quote 已保存', 'success', 2000);
+        showMsgRef.current('引用已保存', 'success', 2000);
       }
       await loadQuotes();
       clearDraft();
@@ -194,12 +194,12 @@ const Quotes: React.FC = () => {
   };
 
   const remove = async (quote: Quote) => {
-    if (!window.confirm('确定删除这条 Quote？')) return;
+    if (!window.confirm('确定删除这条引用？')) return;
     try {
       await invoke('delete_quote', { id: quote.id });
       if (editingId === quote.id) closeTranslation();
       await loadQuotes();
-      showMsgRef.current('Quote 已删除', 'success', 2000);
+      showMsgRef.current('引用已删除', 'success', 2000);
     } catch (e) {
       showMsgRef.current('删除失败：' + String(e), 'error', 4000);
     }
@@ -211,19 +211,19 @@ const Quotes: React.FC = () => {
         {/* ---- 顶部 ---- */}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-700 text-white">Quotes</h1>
+            <h1 className="text-2xl font-700 text-white">📜 引用名句</h1>
             <p className="mt-1 text-xs text-neutral-500">
               收集喜欢的句子，自动翻译后保存。
             </p>
           </div>
 
-          {/* 右上角：已保存 Quotes */}
+          {/* 右上角：已保存引用 */}
           <button
             type="button"
             className="cursor-pointer rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300 transition-colors hover:bg-red-500/20"
             onClick={() => setListOpen(true)}
           >
-            已保存 Quotes
+            已保存引用
             <span className="ml-2 rounded-full bg-black/20 px-1.5 py-0.5 text-10px">
               {quotes.length}
             </span>
@@ -255,7 +255,7 @@ const Quotes: React.FC = () => {
       <Drawer
         isOpen={translationOpen}
         onClose={closeTranslation}
-        title={editingId !== null ? '编辑 Quote' : '译文'}
+        title={editingId !== null ? '编辑引用' : '译文'}
         position="right"
         width={DRAWER_WIDTH}
         showCloseButton={false}
@@ -318,7 +318,7 @@ const Quotes: React.FC = () => {
       <Drawer
         isOpen={listOpen}
         onClose={() => setListOpen(false)}
-        title="已保存的 Quotes"
+        title="已保存的引用"
         position="right"
         width={DRAWER_WIDTH}
         showCloseButton={false}
@@ -343,7 +343,7 @@ const Quotes: React.FC = () => {
             </p>
           ) : quotes.length === 0 ? (
             <div className="rounded-xl border border-dashed border-neutral-700 px-4 py-12 text-center">
-              <p className="text-sm text-neutral-400">还没有保存的 Quote</p>
+              <p className="text-sm text-neutral-400">还没有保存的引用</p>
               <p className="mt-1 text-xs text-neutral-600">
                 关闭抽屉，在输入框里写一句，按 Enter 开始翻译。
               </p>

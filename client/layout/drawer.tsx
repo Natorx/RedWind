@@ -4,6 +4,8 @@ import Modal from '../components/Modal';
 import { useAccountStore } from '../stores/account'; // 引入账号 store
 import avatar from '../assets/avatar.jpg';
 import useAppStore from '../stores/app';
+import WallpaperSettings from '../components/WallpaperSettings';
+import useWallpaperStore from '../stores/wallpaper';
 
 export const DrawerPage: React.FC = () => {
   const isSettingsOpen = useAppStore((state) => state.settingOpen);
@@ -14,6 +16,9 @@ export const DrawerPage: React.FC = () => {
 
   const [isPluginModalOpen, setPluginModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false); // 登录 Modal
+  const [isWallpaperOpen, setIsWallpaperOpen] = useState(false);
+  const wallpaper = useWallpaperStore((state) => state.wallpaper);
+  const clearWallpaper = useWallpaperStore((state) => state.clearWallpaper);
 
   // 登录表单状态
   const [loginUsername, setLoginUsername] = useState('');
@@ -100,6 +105,39 @@ export const DrawerPage: React.FC = () => {
 
           {/* 设置选项 */}
           <div className="space-y-2">
+            {/* 壁纸设置 */}
+            <div
+              className="setting-item flex items-center justify-between gap-2 p-3 hover:bg-red-500/10 rounded-lg cursor-pointer transition-all duration-200 border border-transparent hover:border-red-500/30"
+              onClick={() => setIsWallpaperOpen(true)}
+            >
+              <span className="text-neutral-300 hover:text-red-400 transition-colors">
+                壁纸设置
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="text-10px text-neutral-500">
+                  {wallpaper
+                    ? wallpaper.kind === 'video'
+                      ? '视频'
+                      : '图片'
+                    : '默认'}
+                </span>
+                {wallpaper && (
+                  <button
+                    type="button"
+                    title="还原默认背景"
+                    aria-label="还原默认背景"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      clearWallpaper();
+                    }}
+                    className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-neutral-500 transition-colors hover:bg-red-500/15 hover:text-red-300"
+                  >
+                    ✕
+                  </button>
+                )}
+              </span>
+            </div>
+
             {/* 刷新应用 */}
             <div
               className="setting-item p-3 hover:bg-red-500/10 rounded-lg cursor-pointer transition-all duration-200 border border-transparent hover:border-red-500/30"
@@ -225,6 +263,11 @@ export const DrawerPage: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      <WallpaperSettings
+        isOpen={isWallpaperOpen}
+        onClose={() => setIsWallpaperOpen(false)}
+      />
     </>
   );
 };

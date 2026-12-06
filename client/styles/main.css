@@ -15,6 +15,15 @@ button {
   border:none;
   background: transparent;
 }
+
+/* 壁纸模式：页面根背景透出壁纸，卡片自身仍保持深色 */
+.wallpaper-active {
+  background: transparent !important;
+}
+.wallpaper-active .main-content > *,
+.wallpaper-active .page-box {
+  background: transparent !important;
+}
 input {
   transition: 150ms;
 }

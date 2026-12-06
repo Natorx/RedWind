@@ -8,11 +8,14 @@ import useAppStore from './stores/app';
 import { useEffect, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import BuildProgress from './pages/BuildProgress';
+import WallpaperLayer from './components/WallpaperLayer';
+import useWallpaperStore from './stores/wallpaper';
 
 function MainApp() {
   const activeItem = useAppStore((state) => state.activeItem);
   const setActiveItem = useAppStore((state) => state.setActiveItem);
   const serverpush = useAppStore((state) => state.serverpush);
+  const wallpaper = useWallpaperStore((state) => state.wallpaper);
   const { showMsg } = useMsg();
 
   // 使用 ref 存储 showMsg，避免依赖变化导致 useEffect 重复执行
@@ -46,12 +49,19 @@ function MainApp() {
 
   return (
     <>
-      <div className="app-container flex h-screen flex-col overflow-hidden rounded-xl bg-neutral-950">
-        <main className="main-content scroll-none min-h-0 flex-1 overflow-y-auto">
-          {contentMap[activeItem] ?? contentMap.start}
-        </main>
-        <Taskbar />
-        <DrawerPage />
+      <div className="relative h-screen overflow-hidden">
+        <WallpaperLayer />
+        <div
+          className={`app-container relative z-10 flex h-full flex-col overflow-hidden rounded-xl bg-neutral-950 ${
+            wallpaper ? 'wallpaper-active' : ''
+          }`}
+        >
+          <main className="main-content scroll-none min-h-0 flex-1 overflow-y-auto">
+            {contentMap[activeItem] ?? contentMap.start}
+          </main>
+          <Taskbar />
+          <DrawerPage />
+        </div>
       </div>
       <MsgContainer />
     </>

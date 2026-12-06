@@ -20,6 +20,7 @@ import {
 import type {
   BuildDetail,
   BuildInput,
+  BuildItem,
   BuildSummary,
   ComponentType,
   HardwareComponent,
@@ -89,6 +90,8 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
   // 添加部件
   const [addSlot, setAddSlot] = useState<SlotInfo | null>(null);
   const [addQuery, setAddQuery] = useState('');
+  // 配置预览
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const motherboards = useMemo(
     () => components.filter((c) => c.type === 'motherboard'),
@@ -98,7 +101,19 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
   const openBuild = async (id: number) => {
     try {
       const data = await invoke<BuildDetail>('get_hardware_build', { id });
+      setPreviewOpen(false);
       setDetail(data);
+    } catch (e) {
+      showMsg(String(e), 'error', 4000);
+    }
+  };
+
+  /** 从列表直接打开配置预览 */
+  const previewBuild = async (id: number) => {
+    try {
+      const data = await invoke<BuildDetail>('get_hardware_build', { id });
+      setDetail(data);
+      setPreviewOpen(true);
     } catch (e) {
       showMsg(String(e), 'error', 4000);
     }
@@ -202,12 +217,12 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
     }
   };
 
-  const removeItem = async (component: HardwareComponent) => {
+  const removeItem = async (item: BuildItem) => {
     if (!detail) return;
     try {
       const next = await invoke<BuildDetail>('remove_hardware_build_item', {
         buildId: detail.build.id,
-        componentId: component.id,
+        itemId: item.id,
       });
       setDetail(next);
       await onRefreshBuilds();
@@ -221,21 +236,21 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
   const addCandidates = useMemo(() => {
     if (!addSlot) return [];
     const keyword = addQuery.trim().toLowerCase();
-    const usedIds = new Set(detail?.items.map((item) => item.id) ?? []);
     return components
-      .filter((c) => c.type === addSlot.type && !usedIds.has(c.id))
+      .filter((c) => c.type === addSlot.type)
       .filter(
         (c) =>
           keyword === '' ||
           c.name.toLowerCase().includes(keyword) ||
           c.brand.toLowerCase().includes(keyword),
       );
-  }, [addSlot, addQuery, components, detail]);
+  }, [addSlot, addQuery, components]);
 
   const slotUsed = (slot: SlotInfo): number => {
     if (!detail) return 0;
     if (slot.type === 'motherboard') return 1;
-    return detail.items.filter((item) => item.type === slot.type).length;
+    return detail.items.filter((item) => item.component.type === slot.type)
+      .length;
   };
 
   const slotFull = (slot: SlotInfo): boolean => {
@@ -251,12 +266,34 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
       (w) => w.level === 'incompatible',
     );
     const notices = detail.warnings.filter((w) => w.level === 'notice');
+    const previewRows: Array<{
+      key: string;
+      label: string;
+      component: HardwareComponent;
+    }> = [
+      { key: 'motherboard', label: '主板', component: detail.motherboard },
+      ...detail.slots
+        .filter((slot) => slot.type !== 'motherboard')
+        .flatMap((slot) => {
+          const items = detail.items.filter(
+            (item) => item.component.type === slot.type,
+          );
+          return items.map((item, index) => ({
+            key: `item-${item.id}`,
+            label: items.length > 1 ? `${slot.label}${index + 1}` : slot.label,
+            component: item.component,
+          }));
+        }),
+    ];
 
     return (
       <div className="flex flex-col gap-4">
         <button
           className="self-start text-xs text-neutral-500 hover:text-red-300 transition-colors cursor-pointer bg-transparent"
-          onClick={() => setDetail(null)}
+          onClick={() => {
+            setPreviewOpen(false);
+            setDetail(null);
+          }}
         >
           ← 返回装机单列表
         </button>
@@ -275,6 +312,12 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
             </div>
             <div className="flex items-center gap-2">
               <button
+                className="px-3 py-1.5 rounded-lg text-xs bg-red-500/10 text-red-200 hover:bg-red-500/20 transition-colors cursor-pointer"
+                onClick={() => setPreviewOpen(true)}
+              >
+                预览
+              </button>
+              <button
                 className="px-3 py-1.5 rounded-lg text-xs bg-neutral-800 text-neutral-300 hover:bg-neutral-700 transition-colors cursor-pointer"
                 onClick={openEditForm}
               >
@@ -288,177 +331,234 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
               </button>
             </div>
           </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            {[
-              { label: '性能合计', value: `${detail.totals.performance} 分` },
-              { label: '总价', value: formatPrice(detail.totals.price) },
-              { label: '估算功耗', value: `${detail.totals.power} W` },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl border border-neutral-800 bg-neutral-900/60 px-4 py-3"
-              >
-                <p className="text-10px text-neutral-500">{item.label}</p>
-                <p className="mt-1 text-lg font-600 text-neutral-100">
-                  {item.value}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/40 px-4 py-3">
-            <span className="text-xs text-neutral-500">主板</span>
-            <span className="text-sm text-neutral-200">
-              🧩 {detail.motherboard.name}
-              {detail.motherboard.brand && (
-                <span className="text-neutral-500">
-                  {' '}
-                  · {detail.motherboard.brand}
-                </span>
-              )}
-            </span>
-            <button
-              className="ml-auto text-xs text-red-300 hover:text-red-200 transition-colors cursor-pointer bg-transparent"
-              onClick={openEditForm}
-            >
-              更换主板
-            </button>
-          </div>
         </div>
 
-        {/* 搭配校验 */}
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-600 text-neutral-200">搭配校验</h4>
-            <div className="flex items-center gap-2">
-              {incompatible.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-10px bg-red-500/15 text-red-300 border border-red-500/40">
-                  不兼容 {incompatible.length}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* 左侧：配置 */}
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-neutral-500">主板</span>
+                <span className="text-sm text-neutral-200">
+                  🧩 {detail.motherboard.name}
+                  {detail.motherboard.brand && (
+                    <span className="text-neutral-500">
+                      {' '}
+                      · {detail.motherboard.brand}
+                    </span>
+                  )}
                 </span>
-              )}
-              {notices.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-10px bg-amber-500/15 text-amber-300 border border-amber-500/40">
-                  提示 {notices.length}
-                </span>
-              )}
-              {detail.warnings.length === 0 && detail.items.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-10px bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
-                  未发现冲突
-                </span>
-              )}
+                <button
+                  className="ml-auto text-xs text-red-300 hover:text-red-200 transition-colors cursor-pointer bg-transparent"
+                  onClick={openEditForm}
+                >
+                  更换
+                </button>
+              </div>
+            </div>
+
+            {/* 槽位 */}
+            <div className="flex flex-col gap-3">
+              {detail.slots
+                .filter((slot) => slot.type !== 'motherboard')
+                .map((slot) => {
+                  const used = slotUsed(slot);
+                  const full = slotFull(slot);
+                  const items: BuildItem[] = detail.items.filter(
+                    (item) => item.component.type === slot.type,
+                  );
+
+                  return (
+                    <div
+                      key={slot.type}
+                      className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
+                    >
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="text-base">
+                          {TYPE_META[slot.type].icon}
+                        </span>
+                        <span className="text-sm text-neutral-200">
+                          {slot.label}
+                        </span>
+                        <span className="text-10px text-neutral-500">
+                          {used}/
+                          {slot.limit === null ? '上限未声明' : slot.limit}
+                        </span>
+                        <button
+                          className="ml-auto px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                          disabled={full}
+                          title={full ? '槽位已满' : `添加${slot.label}`}
+                          onClick={() => {
+                            setAddQuery('');
+                            setAddSlot(slot);
+                          }}
+                        >
+                          + 添加
+                        </button>
+                      </div>
+
+                      {items.length === 0 ? (
+                        <p className="text-xs text-neutral-600">还没有添加</p>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-start gap-3 rounded-lg border border-neutral-800 bg-neutral-900/70 px-3 py-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm text-neutral-200">
+                                  {item.component.name}
+                                  {item.component.brand && (
+                                    <span className="text-neutral-500">
+                                      {' '}
+                                      · {item.component.brand}
+                                    </span>
+                                  )}
+                                </p>
+                                <p className="mt-0.5 truncate text-10px text-neutral-500">
+                                  {specLine(item.component) || '未填写条件'}
+                                </p>
+                              </div>
+                              <button
+                                className="shrink-0 px-1.5 py-0.5 rounded text-xs text-neutral-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                title="从装机单移除"
+                                onClick={() => void removeItem(item)}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
           </div>
 
-          {detail.warnings.length === 0 ? (
-            <p className="text-xs text-neutral-500">
-              {detail.items.length === 0
-                ? '还没有放入部件。从下方槽位开始组装，放进来后会自动检查搭配。'
-                : '当前部件之间的条件都能对上。补齐更多条件后，校验会更准确。'}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {detail.warnings.map((warning, index) => {
-                const style = levelStyle[warning.level] ?? levelStyle.notice;
-                return (
-                  <li
-                    key={`${warning.level}-${index}`}
-                    className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${style.badge}`}
-                  >
-                    <span className="mt-0.5 shrink-0 font-600">
-                      {style.label}
+          {/* 右侧：搭配校验 + 评分 */}
+          <div className="flex flex-col gap-4">
+            {/* 搭配校验 */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-600 text-neutral-200">搭配校验</h4>
+                <div className="flex items-center gap-2">
+                  {incompatible.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-10px bg-red-500/15 text-red-300 border border-red-500/40">
+                      不兼容 {incompatible.length}
                     </span>
-                    <span className="text-neutral-300">{warning.message}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        {/* 槽位 */}
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {detail.slots.map((slot) => {
-            const used = slotUsed(slot);
-            const isBoard = slot.type === 'motherboard';
-            const full = slotFull(slot);
-            const items = isBoard
-              ? [detail.motherboard]
-              : detail.items.filter((item) => item.type === slot.type);
-
-            return (
-              <div
-                key={slot.type}
-                className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="text-base">{TYPE_META[slot.type].icon}</span>
-                  <span className="text-sm text-neutral-200">{slot.label}</span>
-                  <span className="text-10px text-neutral-500">
-                    {used}/{slot.limit === null ? '上限未声明' : slot.limit}
-                  </span>
-                  {isBoard ? (
-                    <button
-                      className="ml-auto text-xs text-red-300 hover:text-red-200 transition-colors cursor-pointer bg-transparent"
-                      onClick={openEditForm}
-                    >
-                      更换
-                    </button>
-                  ) : (
-                    <button
-                      className="ml-auto px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                      disabled={full}
-                      title={full ? '槽位已满' : `添加${slot.label}`}
-                      onClick={() => {
-                        setAddQuery('');
-                        setAddSlot(slot);
-                      }}
-                    >
-                      + 添加
-                    </button>
+                  )}
+                  {notices.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-10px bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                      提示 {notices.length}
+                    </span>
+                  )}
+                  {detail.warnings.length === 0 && detail.items.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-10px bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+                      未发现冲突
+                    </span>
                   )}
                 </div>
-
-                {items.length === 0 ? (
-                  <p className="text-xs text-neutral-600">还没有添加</p>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-start gap-3 rounded-lg border border-neutral-800 bg-neutral-900/70 px-3 py-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm text-neutral-200">
-                            {item.name}
-                            {item.brand && (
-                              <span className="text-neutral-500">
-                                {' '}
-                                · {item.brand}
-                              </span>
-                            )}
-                          </p>
-                          <p className="mt-0.5 truncate text-10px text-neutral-500">
-                            {specLine(item) || '未填写条件'}
-                          </p>
-                        </div>
-                        {!isBoard && (
-                          <button
-                            className="shrink-0 px-1.5 py-0.5 rounded text-xs text-neutral-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
-                            title="从装机单移除"
-                            onClick={() => void removeItem(item)}
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
-            );
-          })}
+
+              {detail.warnings.length === 0 ? (
+                <p className="text-xs text-neutral-500">
+                  {detail.items.length === 0
+                    ? '还没有放入部件。从左侧槽位开始组装，放进来后会自动检查搭配。'
+                    : '当前部件之间的条件都能对上。补齐更多条件后，校验会更准确。'}
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {detail.warnings.map((warning, index) => {
+                    const style =
+                      levelStyle[warning.level] ?? levelStyle.notice;
+                    return (
+                      <li
+                        key={`${warning.level}-${index}`}
+                        className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${style.badge}`}
+                      >
+                        <span className="mt-0.5 shrink-0 font-600">
+                          {style.label}
+                        </span>
+                        <span className="text-neutral-300">
+                          {warning.message}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* 评分 */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-5">
+              <h4 className="text-sm font-600 text-neutral-200">评分</h4>
+              <div className="mt-3 flex flex-col gap-2">
+                {[
+                  {
+                    label: '性能合计',
+                    value: `${detail.totals.performance} 分`,
+                  },
+                  { label: '总价', value: formatPrice(detail.totals.price) },
+                  {
+                    label: '估算功耗',
+                    value: `${detail.totals.power} W`,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3"
+                  >
+                    <span className="text-xs text-neutral-500">
+                      {item.label}
+                    </span>
+                    <span className="text-base font-600 text-neutral-100">
+                      {item.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* 配置预览 */}
+        <Modal
+          isOpen={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          size="lg"
+        >
+          <div className="max-h-[70vh] overflow-y-auto">
+            <div className="flex flex-col gap-2">
+              {previewRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900/70 px-3 py-2"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 rounded bg-red-500/15 px-1.5 py-0.5 text-10px text-red-300">
+                      {row.label}
+                    </span>
+                    <span className="truncate text-sm text-neutral-100">
+                      {row.component.name}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-xs text-neutral-300">
+                    {formatPrice(row.component.price)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 flex items-center justify-end gap-2 border-t border-neutral-800 pt-3">
+              <span className="text-xs text-neutral-500">总价</span>
+              <span className="text-base font-600 text-red-300">
+                {formatPrice(detail.totals.price)}
+              </span>
+            </div>
+          </div>
+        </Modal>
 
         {/* 添加部件弹窗 */}
         <Modal
@@ -503,6 +603,9 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
                 <div className="max-h-80 overflow-y-auto scroll-none flex flex-col gap-2">
                   {addCandidates.map((component) => {
                     const full = slotFull(addSlot);
+                    const selectedCount = detail.items.filter(
+                      (item) => item.component.id === component.id,
+                    ).length;
                     return (
                       <button
                         key={component.id}
@@ -517,6 +620,11 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
                               <span className="text-neutral-500">
                                 {' '}
                                 · {component.brand}
+                              </span>
+                            )}
+                            {selectedCount > 0 && (
+                              <span className="ml-2 rounded-full bg-red-500/15 px-1.5 py-0.5 text-10px text-red-300">
+                                已选 {selectedCount}
                               </span>
                             )}
                           </span>
@@ -621,16 +729,28 @@ const BuildPanel: React.FC<BuildPanelProps> = ({
                       {build.note && <span> · {build.note}</span>}
                     </p>
                   </div>
-                  <button
-                    className="shrink-0 px-2 py-1 rounded-md text-10px text-neutral-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
-                    title="删除装机单"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void deleteBuild(build);
-                    }}
-                  >
-                    删除
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      className="rounded-md px-2 py-1 text-10px text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200 cursor-pointer"
+                      title="预览配置"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void previewBuild(build.id);
+                      }}
+                    >
+                      预览
+                    </button>
+                    <button
+                      className="shrink-0 px-2 py-1 rounded-md text-10px text-neutral-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      title="删除装机单"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void deleteBuild(build);
+                      }}
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-10px">

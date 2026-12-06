@@ -13,14 +13,14 @@ All features below are local; no server or external service is required.
 | 📜 Quotes | Save quotes with automatic Baidu translation; edit the translation before saving |
 | 🔧 Peripheral Debug | Printer (ESC/POS over TCP) and serial monitor (ESP32) on one page |
 | 🖼️ Image Stage | Stash clipboard images with one click, then transfer them to a remote host over scp |
-| 🚀 Release | Point at a project folder, then run version bump / build / artifact export / commit / push — each step optional |
+| 🛠️ Development | Point at a project folder, then run version bump / build / artifact export / commit / push — each step optional |
 | 🧪 Hardware Lab | Build a component library, assemble builds under motherboard slot limits, and check compatibility |
 
 ![System Control](assets/doc/sys.png)
 ![Quotes](assets/doc/eng_type.png)
 ![Peripheral Debug](assets/doc/device.png)
 ![Image Stage](assets/doc/pic_save.png)
-![Release](assets/doc/bundle.png)
+![Development](assets/doc/bundle.png)
 
 Retired module code is kept under `deprecated/`; screenshots are kept under `assets/history/`.
 

@@ -8,10 +8,8 @@ use sysinfo::System;
 
 fn main() {
     dotenv::dotenv().ok();
-    let db_state = mods::sidebar::init_db_state();
     let typing_db_state = mods::typing::init_typing_db_state();
     let image_db_state = mods::clipboard_image::init_image_db_state();
-    let p2p_state = mods::p2p_chat::P2PState::new();
     let serial_state = mods::serial::SerialState::new();
     let release_state = mods::release::ReleaseState::default();
     let release_db_state = mods::release::init_release_db_state();
@@ -25,9 +23,6 @@ fn main() {
         .manage(mods::hardinfo::AppState {
             sys: Mutex::new(System::new_all()),
         })
-        .manage(mods::node_server::ServerState::default())
-        .manage(db_state)
-        .manage(p2p_state)
         .manage(typing_db_state)
         .manage(image_db_state)
         .manage(serial_state)
@@ -43,24 +38,14 @@ fn main() {
             mods::hardinfo::get_hardware_info,
             mods::hardinfo::get_process,
             mods::hardinfo::kill_process,
-            // 侧边栏相关
-            mods::sidebar::get_sidebar_items,
-            mods::sidebar::update_sidebar_item,
-            mods::sidebar::add_sidebar_item,
-            mods::sidebar::delete_sidebar_item,
-            mods::sidebar::update_sidebar_items_order,
             // 引用名句 - Quotes
             mods::typing::get_all_quotes,
             mods::typing::add_quote,
             mods::typing::update_quote,
             mods::typing::delete_quote,
-            // 百度翻译（划词翻译）
+            // 百度翻译
             mods::translate::translate_text,
             mods::translate::translate_config_status,
-            // Node子进程
-            mods::node_server::get_server_status,
-            mods::node_server::start_server,
-            mods::node_server::stop_server,
             // Windows Audio
             mods::win_audio_control::get_all_audio_sessions_cmd,
             mods::win_audio_control::get_system_volume_cmd,
@@ -75,11 +60,6 @@ fn main() {
             mods::printer::print_text,
             mods::printer::test_connection,
             mods::printer::health_check,
-            // p2p_chat
-            mods::p2p_chat::p2p_status,
-            mods::p2p_chat::send_p2p,
-            mods::p2p_chat::stop_p2p,
-            mods::p2p_chat::start_p2p,
             // 单片机调试 - ESP32 串口
             mods::serial::serial_list_ports,
             mods::serial::serial_connect,
@@ -117,6 +97,8 @@ fn main() {
             mods::release::apply_version,
             mods::release::run_build,
             mods::release::cancel_build,
+            mods::release::get_build_status,
+            mods::release::open_build_progress_window,
             mods::release::extract_artifacts,
             mods::release::git_commit,
             mods::release::git_push,

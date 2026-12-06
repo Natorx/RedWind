@@ -1,15 +1,12 @@
 pub mod clipboard_image;
 pub mod hardinfo;
 pub mod hardware_lab;
-pub mod node_server;
 pub mod open;
-pub mod p2p_chat;
 pub mod path_set;
 pub mod printer;
 pub mod release;
 pub mod screen_recording;
 pub mod serial;
-pub mod sidebar;
 pub mod translate;
 pub mod typing;
 pub mod win_audio_control;

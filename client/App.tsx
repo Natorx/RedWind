@@ -6,8 +6,10 @@ import { DrawerPage } from './layout/drawer';
 import { MsgContainer, useMsg } from './components/Msg';
 import useAppStore from './stores/app';
 import { useEffect, useRef } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import BuildProgress from './pages/BuildProgress';
 
-function App() {
+function MainApp() {
   const activeItem = useAppStore((state) => state.activeItem);
   const setActiveItem = useAppStore((state) => state.setActiveItem);
   const serverpush = useAppStore((state) => state.serverpush);
@@ -54,6 +56,19 @@ function App() {
       <MsgContainer />
     </>
   );
+}
+
+/** 进度窗口复用同一份前端资源，但使用独立窗口标签，不渲染主界面 */
+const isBuildProgressWindow = (() => {
+  try {
+    return getCurrentWindow().label === 'build-progress';
+  } catch {
+    return false;
+  }
+})();
+
+function App() {
+  return isBuildProgressWindow ? <BuildProgress /> : <MainApp />;
 }
 
 export default App;

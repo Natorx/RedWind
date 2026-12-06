@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use rusqlite::{params, Connection};
@@ -152,12 +152,26 @@ pub struct ProjectInfo {
 
 // ==================== 运行状态 ====================
 
+/// 构建任务的持久化状态：页面卸载后仍可查询日志与结果
+#[derive(Debug, Serialize, Clone, Default)]
+pub struct BuildStatus {
+    pub running: bool,
+    pub log: Vec<String>,
+    pub started_at: String,
+    pub command: String,
+    pub exit_code: Option<i32>,
+    pub cancelled: bool,
+    pub error: Option<String>,
+}
+
 /// 构建进程句柄，用于取消
 #[derive(Default)]
 pub struct ReleaseState {
     pub build_child: Mutex<Option<tokio::process::Child>>,
     /// 标记用户是否请求取消，避免把「取消」误报为「失败」
     pub cancelled: Mutex<bool>,
+    /// 后台构建状态；独立于页面生命周期
+    pub build_status: Mutex<BuildStatus>,
 }
 
 /// 已保存配置的 SQLite 连接
@@ -741,6 +755,18 @@ struct BuildDone {
 }
 
 /// 执行构建命令，逐行推送输出到前端（事件名 release://output）
+fn append_build_log(app: &AppHandle, line: &str) {
+    if let Some(state) = app.try_state::<ReleaseState>() {
+        if let Ok(mut status) = state.build_status.lock() {
+            status.log.push(line.to_string());
+            if status.log.len() > 4000 {
+                let drain = status.log.len() - 4000;
+                status.log.drain(0..drain);
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn run_build(
     app: AppHandle,
@@ -763,12 +789,22 @@ pub async fn run_build(
         return Err(format!("构建目录不存在：{}", cwd.display()));
     }
 
-    // 重置取消标记。
-    // 注意：MutexGuard 不是 Send，必须限制在语句内，
-    // 否则整个 async fn 无法满足 Tauri 命令对 Send 的要求。
+    // 重置取消标记与构建状态
     {
         let mut c = state.cancelled.lock().map_err(|e| e.to_string())?;
         *c = false;
+    }
+    {
+        let mut status = state.build_status.lock().map_err(|e| e.to_string())?;
+        if status.running {
+            return Err("已有构建正在运行".to_string());
+        }
+        *status = BuildStatus {
+            running: true,
+            started_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            command: command.clone(),
+            ..Default::default()
+        };
     }
 
     // Windows 上 pnpm/npm/npx 是 .cmd 脚本，需经 cmd /C 才能执行
@@ -793,97 +829,170 @@ pub async fn run_build(
 
     #[cfg(windows)]
     {
-        // tokio::process::Command 自带 creation_flags（内部转调 std），
-        // 无需 use std::os::windows::process::CommandExt
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let mut child = cmd.spawn().map_err(|e| format!("无法启动构建：{}", e))?;
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            if let Ok(mut status) = state.build_status.lock() {
+                status.running = false;
+                status.error = Some(format!("无法启动构建：{e}"));
+            }
+            return Err(format!("无法启动构建：{}", e));
+        }
+    };
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
 
-    // 把子进程交给状态管理，供取消使用。
-    // 同样把 guard 限制在块内，避免跨越 await。
     {
         let mut guard = state.build_child.lock().map_err(|e| e.to_string())?;
         *guard = Some(child);
     }
 
-    // 逐行读取输出并推送
-    let app_out = app.clone();
-    let emit_line = move |s: String| {
-        let _ = app_out.emit("release://output", BuildOutput { line: s });
-    };
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+    let app_task = app.clone();
 
-    let app1 = app.clone();
-    let h1 = stdout.map(|o| {
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(o).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
-                let _ = app1.emit("release://output", BuildOutput { line: l });
+    // 构建任务独立于页面生命周期：页面卸载后它仍会继续执行，
+    // 日志和结果保存在 ReleaseState.build_status 里，重新进入页面可查询。
+    tokio::spawn(async move {
+        let out_app = app_task.clone();
+        let h1 = stdout.map(|o| {
+            tokio::spawn(async move {
+                let mut lines = BufReader::new(o).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    append_build_log(&out_app, &line);
+                    let _ = out_app.emit("release://output", BuildOutput { line });
+                }
+            })
+        });
+
+        let err_app = app_task.clone();
+        let h2 = stderr.map(|o| {
+            tokio::spawn(async move {
+                let mut lines = BufReader::new(o).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    append_build_log(&err_app, &line);
+                    let _ = err_app.emit("release://output", BuildOutput { line });
+                }
+            })
+        });
+
+        if let Some(h) = h1 {
+            let _ = h.await;
+        }
+        if let Some(h) = h2 {
+            let _ = h.await;
+        }
+
+        let mut child = app_task
+            .try_state::<ReleaseState>()
+            .and_then(|state| state.build_child.lock().ok().and_then(|mut g| g.take()));
+
+        let wait_result = match child.as_mut() {
+            Some(c) => c.wait().await.ok(),
+            None => None,
+        };
+        let code = wait_result.as_ref().and_then(|s| s.code());
+        let ok = wait_result.map(|s| s.success()).unwrap_or(false);
+        let cancelled = app_task
+            .try_state::<ReleaseState>()
+            .and_then(|state| state.cancelled.lock().ok().map(|c| *c))
+            .unwrap_or(false);
+
+        let final_line = if cancelled {
+            "── 已取消 ──"
+        } else if ok {
+            "── 构建完成 ──"
+        } else {
+            "── 构建失败 ──"
+        };
+        append_build_log(&app_task, final_line);
+
+        let error = if cancelled {
+            Some("构建已取消".to_string())
+        } else if ok {
+            None
+        } else {
+            Some(format!(
+                "构建失败（退出码 {}）",
+                code.map(|c| c.to_string())
+                    .unwrap_or_else(|| "未知".to_string())
+            ))
+        };
+
+        if let Some(state) = app_task.try_state::<ReleaseState>() {
+            if let Ok(mut status) = state.build_status.lock() {
+                status.running = false;
+                status.exit_code = code;
+                status.cancelled = cancelled;
+                status.error = error;
             }
-        })
-    });
-    let app2 = app.clone();
-    let h2 = stderr.map(|o| {
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(o).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
-                let _ = app2.emit("release://output", BuildOutput { line: l });
-            }
-        })
-    });
+        }
 
-    if let Some(h) = h1 {
-        let _ = h.await;
-    }
-    if let Some(h) = h2 {
-        let _ = h.await;
-    }
+        let _ = app_task.emit(
+            "release://output",
+            BuildOutput {
+                line: final_line.to_string(),
+            },
+        );
+        let _ = app_task.emit(
+            "release://done",
+            BuildDone {
+                ok,
+                cancelled,
+                code,
+            },
+        );
 
-    // 等待退出。
-    // 先把 child 从句柄中取出（guard 限制在块内），再 await——
-    // MutexGuard 不是 Send，若跨 await 持有会导致整个 future 不是 Send。
-    let mut child = {
-        let mut guard = state.build_child.lock().map_err(|e| e.to_string())?;
-        guard.take()
-    };
-    let status = match child.as_mut() {
-        Some(c) => c.wait().await.ok(),
-        None => None,
-    };
-
-    let code = status.as_ref().and_then(|s| s.code());
-    let ok = status.map(|s| s.success()).unwrap_or(false);
-    let cancelled = {
-        let c = state.cancelled.lock().map_err(|e| e.to_string())?;
-        *c
-    };
-    emit_line(if cancelled {
-        "── 已取消 ──".to_string()
-    } else if ok {
-        "── 构建完成 ──".to_string()
-    } else {
-        "── 构建失败 ──".to_string()
+        let _ = tx.send(if cancelled {
+            Err("构建已取消".to_string())
+        } else if ok {
+            Ok(())
+        } else {
+            Err("构建失败，请查看输出".to_string())
+        });
     });
 
-    let _ = app.emit(
-        "release://done",
-        BuildDone {
-            ok,
-            cancelled,
-            code,
-        },
-    );
+    match rx.await {
+        Ok(result) => result,
+        Err(_) => Err("构建任务意外结束".to_string()),
+    }
+}
 
-    if cancelled {
-        return Err("构建已取消".to_string());
+/// 查询后台构建状态（页面切换回来后恢复日志与运行状态）
+#[tauri::command]
+pub async fn get_build_status(state: State<'_, ReleaseState>) -> Result<BuildStatus, String> {
+    let status = state.build_status.lock().map_err(|e| e.to_string())?;
+    Ok(status.clone())
+}
+
+/// 打开独立的构建进度窗口。
+/// 这是同一个应用进程里的第二个 WebView 窗口，不是新的 exe；
+/// 构建本身仍然是 Rust 后台任务，关掉这个窗口不会中断构建。
+#[tauri::command]
+pub async fn open_build_progress_window(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("build-progress") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
     }
-    if !ok {
-        return Err("构建失败，请查看输出".to_string());
-    }
+
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "build-progress",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("构建进度 - Red Wind")
+    .inner_size(760.0, 560.0)
+    .min_inner_size(520.0, 360.0)
+    .resizable(true)
+    .center()
+    .build()
+    .map_err(|e| format!("打开构建进度窗口失败：{e}"))?;
+
     Ok(())
 }
 

@@ -203,13 +203,21 @@ pub struct BuildTotals {
     pub power: i64,
 }
 
+/// 装机单里的一条部件记录。同一个部件可以重复加入，所以必须用条目 id 区分。
+#[derive(Debug, Serialize, Clone)]
+pub struct BuildItem {
+    /// hardware_build_items.id
+    pub id: i64,
+    pub component: Component,
+}
+
 /// 装机单详情：列表展示与校验所需的全部数据
 #[derive(Debug, Serialize, Clone)]
 pub struct BuildDetail {
     pub build: Build,
     pub motherboard: Component,
-    /// 除主板外的部件
-    pub items: Vec<Component>,
+    /// 除主板外的部件（同一部件可以出现多次）
+    pub items: Vec<BuildItem>,
     pub slots: Vec<SlotInfo>,
     pub warnings: Vec<BuildWarning>,
     pub totals: BuildTotals,
@@ -287,8 +295,7 @@ pub fn init_tables(conn: &Connection) -> rusqlite::Result<()> {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             build_id INTEGER NOT NULL,
             component_id INTEGER NOT NULL,
-            created_at TEXT NOT NULL,
-            UNIQUE(build_id, component_id)
+            created_at TEXT NOT NULL
         )",
         [],
     )?;
@@ -351,6 +358,47 @@ fn migrate_price_to_real(conn: &mut Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// 旧版 hardware_build_items 有 UNIQUE(build_id, component_id)，不允许同一部件重复加入。
+/// 这里检测唯一索引并重建表；已有条目和 id 原样保留。
+fn migrate_build_items_allow_duplicates(conn: &mut Connection) -> rusqlite::Result<()> {
+    let has_unique = {
+        let mut stmt = conn.prepare("PRAGMA index_list(hardware_build_items)")?;
+        let mut rows = stmt.query([])?;
+        let mut unique = false;
+        while let Some(row) = rows.next()? {
+            let is_unique: i64 = row.get(2)?;
+            if is_unique != 0 {
+                unique = true;
+                break;
+            }
+        }
+        unique
+    };
+    if !has_unique {
+        return Ok(());
+    }
+
+    let tx = conn.transaction()?;
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS idx_hardware_build_items_build;
+         ALTER TABLE hardware_build_items RENAME TO hardware_build_items_old;
+         CREATE TABLE hardware_build_items (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             build_id INTEGER NOT NULL,
+             component_id INTEGER NOT NULL,
+             created_at TEXT NOT NULL
+         );
+         INSERT INTO hardware_build_items (id, build_id, component_id, created_at)
+             SELECT id, build_id, component_id, created_at FROM hardware_build_items_old;
+         DROP TABLE hardware_build_items_old;
+         CREATE INDEX IF NOT EXISTS idx_hardware_build_items_build
+             ON hardware_build_items(build_id);",
+    )?;
+    tx.commit()?;
+    println!("hardware lab: build items allow duplicate components");
+    Ok(())
+}
+
 pub fn init_hardware_lab_database() -> Result<HardwareLabDbState, String> {
     let dev_mode = std::env::var("dev_mode")
         .map(|v| v.eq_ignore_ascii_case("true"))
@@ -370,6 +418,10 @@ pub fn init_hardware_lab_database() -> Result<HardwareLabDbState, String> {
     // 迁移失败不阻塞启动：旧列仍能通过 SQLite 的类型亲和性存取小数
     if let Err(e) = migrate_price_to_real(&mut conn) {
         eprintln!("hardware lab: price migration skipped: {e}");
+    }
+    // 允许同一部件重复加入（旧表有唯一约束，需要重建）
+    if let Err(e) = migrate_build_items_allow_duplicates(&mut conn) {
+        eprintln!("hardware lab: duplicate-items migration skipped: {e}");
     }
     Ok(HardwareLabDbState::new(conn))
 }
@@ -587,6 +639,9 @@ fn component_from_row(row: &Row<'_>) -> rusqlite::Result<Component> {
 const COMPONENT_COLUMNS: &str =
     "id, name, brand, type, performance, price, note, specs, created_at, updated_at";
 
+const COMPONENT_COLUMNS_QUALIFIED: &str =
+    "c.id, c.name, c.brand, c.type, c.performance, c.price, c.note, c.specs, c.created_at, c.updated_at";
+
 fn get_component(conn: &Connection, id: i64) -> Result<Option<Component>, String> {
     conn.query_row(
         &format!(
@@ -620,18 +675,26 @@ fn get_build(conn: &Connection, id: i64) -> Result<Option<Build>, String> {
     .map_err(|e| format!("读取装机单失败: {e}"))
 }
 
-fn load_build_items(conn: &Connection, build_id: i64) -> Result<Vec<Component>, String> {
+fn load_build_items(conn: &Connection, build_id: i64) -> Result<Vec<BuildItem>, String> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {}
-             FROM hardware_components
-             WHERE id IN (SELECT component_id FROM hardware_build_items WHERE build_id = ?1)
-             ORDER BY type ASC, id ASC",
-            COMPONENT_COLUMNS
+            "SELECT {}, i.id
+             FROM hardware_build_items i
+             JOIN hardware_components c ON c.id = i.component_id
+             WHERE i.build_id = ?1
+             ORDER BY i.id ASC",
+            COMPONENT_COLUMNS_QUALIFIED
         ))
         .map_err(|e| format!("读取装机单部件失败: {e}"))?;
     let rows = stmt
-        .query_map(params![build_id], component_from_row)
+        .query_map(params![build_id], |row| {
+            let component = component_from_row(row)?;
+            let item_id: i64 = row.get(10)?;
+            Ok(BuildItem {
+                id: item_id,
+                component,
+            })
+        })
         .map_err(|e| format!("读取装机单部件失败: {e}"))?;
     let mut items = Vec::new();
     for row in rows {
@@ -1095,9 +1158,10 @@ fn get_detail(conn: &Connection, id: i64) -> Result<BuildDetail, String> {
     let motherboard = get_component(conn, build.motherboard_id)?
         .ok_or_else(|| "装机单的主板已被删除，请更换主板".to_string())?;
     let items = load_build_items(conn, id)?;
-    let slots = build_slots(&motherboard, &items);
-    let warnings = evaluate(&motherboard, &items);
-    let totals = build_totals(&motherboard, &items);
+    let components: Vec<Component> = items.iter().map(|item| item.component.clone()).collect();
+    let slots = build_slots(&motherboard, &components);
+    let warnings = evaluate(&motherboard, &components);
+    let totals = build_totals(&motherboard, &components);
 
     Ok(BuildDetail {
         build,
@@ -1490,7 +1554,7 @@ pub async fn delete_hardware_build(
     Ok(())
 }
 
-/// 向装机单添加一个部件；槽位已满或重复添加会被拒绝
+/// 向装机单添加一个部件；同一部件可以重复添加，只受槽位上限约束
 #[command]
 pub async fn add_hardware_build_item(
     state: State<'_, HardwareLabDbState>,
@@ -1509,9 +1573,6 @@ pub async fn add_hardware_build_item(
     if component.component_type == "motherboard" {
         return Err("主板请在「编辑装机单」中更换".to_string());
     }
-    if detail.items.iter().any(|c| c.id == component.id) {
-        return Err("该部件已经在装机单中".to_string());
-    }
 
     let slot = detail
         .slots
@@ -1521,7 +1582,7 @@ pub async fn add_hardware_build_item(
     let used = detail
         .items
         .iter()
-        .filter(|c| c.component_type == component.component_type)
+        .filter(|item| item.component.component_type == component.component_type)
         .count() as i64;
     if let Some(limit) = slot.limit {
         if used >= limit {
@@ -1540,9 +1601,9 @@ pub async fn add_hardware_build_item(
                         let family_used = detail
                             .items
                             .iter()
-                            .filter(|c| c.component_type == "storage")
-                            .filter(|c| {
-                                spec_str(c, "storage_interface")
+                            .filter(|item| item.component.component_type == "storage")
+                            .filter(|item| {
+                                spec_str(&item.component, "storage_interface")
                                     .as_deref()
                                     .and_then(storage_family)
                                     == Some(family)
@@ -1582,7 +1643,7 @@ pub async fn add_hardware_build_item(
 pub async fn remove_hardware_build_item(
     state: State<'_, HardwareLabDbState>,
     build_id: i64,
-    component_id: i64,
+    item_id: i64,
 ) -> Result<BuildDetail, String> {
     let conn = state
         .conn
@@ -1591,8 +1652,8 @@ pub async fn remove_hardware_build_item(
 
     let affected = conn
         .execute(
-            "DELETE FROM hardware_build_items WHERE build_id = ?1 AND component_id = ?2",
-            params![build_id, component_id],
+            "DELETE FROM hardware_build_items WHERE build_id = ?1 AND id = ?2",
+            params![build_id, item_id],
         )
         .map_err(|e| format!("移除部件失败: {e}"))?;
     if affected == 0 {

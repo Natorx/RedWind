@@ -3,7 +3,7 @@ authors = ["fofow"]
 description = "Red wind tool library"
 edition = "2021"
 name = "red-wind"
-version = "0.7.8"
+version = "0.7.9"
 [[bin]]
 name = "wind-project"
 path = "src/main.rs"
@@ -47,27 +47,10 @@ opener = "0.8.3"
 tokio = { version = "1", features = ["full"] }
 regex = "1.10"
 encoding = "0.2"
-libp2p = {version = "0.56.0", features = [
-    "gossipsub",
-    "mdns", 
-    "tcp",
-    "tokio",
-    "noise",
-    "yamux",
-    "quic",
-    "identify",
-    "ping",
-    # 重要的依赖：Bug:26.5.4
-    "macros"
-] }
-futures = "0.3.32"
-lazy_static = "1.4"
-rfd = "0.17.2"
 
-# 百度翻译（划词翻译）
+# 百度翻译
 reqwest = { version = "0.12", features = ["json", "blocking"] }
 md5 = "0.7"
-hex = "0.4"
 
 # 环境变量
 dotenv = "0.15.0"

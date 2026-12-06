@@ -13,6 +13,7 @@ body {
 
 button {
   border:none;
+  background: transparent;
 }
 input {
   transition: 150ms;

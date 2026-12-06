@@ -19,10 +19,6 @@ pub fn get_prod_data_dir_typing() -> PathBuf {
     dir
 }
 
-pub fn get_prod_data_dir_sidebar() -> PathBuf {
-    std::env::temp_dir()
-}
-
 /// 频道模块遗留的目录函数；个人媒体与录屏仍在使用（与引用名句共用应用数据目录）
 pub fn get_prod_data_dir_channel() -> PathBuf {
     let dir = typing::get_app_data_dir();

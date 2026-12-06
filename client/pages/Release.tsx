@@ -1,6 +1,6 @@
 /**
  * client/pages/Release.tsx
- * @Description: 版本发布向导 —— 对一个项目目录执行发布流程
+ * @Description: 开发调试向导 —— 对一个项目目录执行开发调试流程
  *
  * 五步各自可选：
  *   1. 修改版本号（可多选具体文件）  2. 构建   3. 提取产物   4. git 提交   5. 推送
@@ -30,6 +30,7 @@ import {
   Save,
   Download,
   Trash2,
+  Monitor,
 } from 'lucide-react';
 import PageBox from '../components/PageBox';
 import Drawer from '../components/Drawer';
@@ -45,6 +46,16 @@ interface VersionTarget {
   format: string;
   current: string;
   recommended: boolean;
+}
+
+interface BuildStatus {
+  running: boolean;
+  log: string[];
+  started_at: string;
+  command: string;
+  exit_code: number | null;
+  cancelled: boolean;
+  error: string | null;
 }
 
 interface ProjectInfo {
@@ -188,6 +199,35 @@ const Release: React.FC = () => {
     return () => unlisten.forEach((f) => f());
   }, [appendLog]);
 
+  /* ---------- 切回页面时恢复后台构建 ---------- */
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+
+    const poll = async () => {
+      try {
+        const status = await invoke<BuildStatus>('get_build_status');
+        if (!alive) return;
+        if (status.running) {
+          setRunning(true);
+          setLog(status.log);
+          timer = window.setTimeout(poll, 800);
+        } else {
+          setRunning(false);
+          if (status.log.length > 0) setLog(status.log);
+        }
+      } catch {
+        /* 旧版后端没有该命令时忽略 */
+      }
+    };
+
+    void poll();
+    return () => {
+      alive = false;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+
   // 日志自动滚到底
   useEffect(() => {
     if (!autoScroll) return;
@@ -269,6 +309,14 @@ const Release: React.FC = () => {
     [info],
   );
 
+  const openProgressWindow = async () => {
+    try {
+      await invoke('open_build_progress_window');
+    } catch (e) {
+      showMsg(`打开进度窗口失败：${String(e)}`, 'error', 4000);
+    }
+  };
+
   const run = async () => {
     if (!info || !root.trim()) {
       showMsg('请先选择项目目录', 'error');
@@ -282,6 +330,7 @@ const Release: React.FC = () => {
     setRunning(true);
     setSteps({});
     setLog([]);
+    if (doBuild) void openProgressWindow();
     let stepNo = 0;
 
     /** 执行一步；抛错则中断后续 */
@@ -1037,6 +1086,15 @@ const Release: React.FC = () => {
                       />
                       自动滚动
                     </label>
+                    <button
+                      onClick={() => void openProgressWindow()}
+                      className="flex items-center gap-1 text-[0.688rem] text-red-300 hover:text-red-200
+                          bg-transparent border-none cursor-pointer"
+                      title="在独立窗口中查看构建进度"
+                    >
+                      <Monitor size={11} />
+                      进度窗口
+                    </button>
                     <button
                       onClick={() => setLog([])}
                       className="text-[0.688rem] text-neutral-500 hover:text-neutral-300

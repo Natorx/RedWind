@@ -39,3 +39,9 @@
      在 `client/config/sidebar.config.ts` 恢复侧栏项（原 order 为 7，
      source 为 `incomplete`）。
   5. 从 `REMOVED_MODULE_IDS` 中移除 `'drives'`。
+
+## 旧侧栏 / 悬浮球（Sidebar / Circle）
+
+- 前端：`client/layout/sidebar.tsx`、`client/layout/circle.tsx`
+- 状态：`client/stores/ui.ts`
+- 已由底部任务栏取代，不再渲染；保留代码仅供对照。

@@ -205,12 +205,19 @@ export interface BuildTotals {
   power: number;
 }
 
+/** 装机单里的一条部件记录；同一部件可以重复加入 */
+export interface BuildItem {
+  /** hardware_build_items.id */
+  id: number;
+  component: HardwareComponent;
+}
+
 /** 装机单详情 */
 export interface BuildDetail {
   build: HardwareBuild;
   motherboard: HardwareComponent;
-  /** 除主板外的部件 */
-  items: HardwareComponent[];
+  /** 除主板外的部件（同一部件可以出现多次） */
+  items: BuildItem[];
   slots: SlotInfo[];
   warnings: BuildWarning[];
   totals: BuildTotals;

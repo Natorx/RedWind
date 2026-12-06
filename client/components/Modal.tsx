@@ -6,9 +6,15 @@ interface ModalProps {
   title?: string;
   children: React.ReactNode;
   showCloseButton?: boolean;
-  animationType?: 'fade' | 'slide-up' | 'slide-down' | 'scale' | 'bounce' | 'flip';
+  animationType?:
+    | 'fade'
+    | 'slide-up'
+    | 'slide-down'
+    | 'scale'
+    | 'bounce'
+    | 'flip';
   backdropBlur?: boolean;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 }
 
 const Modal: React.FC<ModalProps> = ({
@@ -58,7 +64,7 @@ const Modal: React.FC<ModalProps> = ({
   };
 
   const getAnimationClasses = () => {
-    const baseClasses = "transition-all duration-300 ease-out";
+    const baseClasses = 'transition-all duration-300 ease-out';
     switch (animationType) {
       case 'fade':
         return `${baseClasses} ${isAnimating ? 'opacity-100' : 'opacity-0'}`;
@@ -86,6 +92,8 @@ const Modal: React.FC<ModalProps> = ({
     md: 'max-w-md',
     lg: 'max-w-lg',
     xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
   }[size];
 
   if (!isMounted) return null;

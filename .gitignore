@@ -10,6 +10,8 @@ artifacts
 # tauri
 /src-tauri/.env
 /src-tauri/target/
+# 随包分发的 ffmpeg（体积大，不入库；缺失时按 screen_recording.rs 的注释自行放置）
+/src-tauri/bin/
 /src-tauri/gen/schemas
 /src-tauri/gen/android
 /src-tauri/docs

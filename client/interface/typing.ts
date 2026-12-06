@@ -1,31 +1,20 @@
-// typing.interface.ts
-// 打字练习模块的数据结构：段落
+// client/interface/typing.ts
+// 打字练习（Quotes）的数据结构
 
-/** 一条练习段落（段落本身足够长，相当于小作文） */
-export interface Passage {
+/** 一条 Quote：原文 + 可编辑的译文 */
+export interface Quote {
   id: number;
-  /** 段落标题（可为空） */
-  title: string;
-  /** 段落正文，打字练习的目标文本 */
+  /** 原文 */
   content: string;
-  /** 是否为内置段落 */
-  is_official: boolean;
-  order_index: number;
+  /** 译文（可为空） */
+  translation: string;
   created_at: string;
+  updated_at: string;
 }
 
-/** 划词翻译结果 */
+/** 百度翻译结果 */
 export interface TranslationResult {
   source: string;
   target: string;
   to_lang: string;
-}
-
-/** 保留以兼容旧代码，但不再使用 */
-export interface RawWordSet {
-  id: number;
-  name: string;
-  words: string;
-  is_official: boolean;
-  created_at: string;
 }

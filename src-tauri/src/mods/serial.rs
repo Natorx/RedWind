@@ -156,7 +156,10 @@ pub fn serial_list_ports() -> Result<Vec<SerialPortInfo>, String> {
 
 /// 连接串口并启动后台读取线程
 #[command]
-pub fn serial_connect(state: tauri::State<'_, SerialState>, options: SerialOpenOptions) -> Result<SerialStatus, String> {
+pub fn serial_connect(
+    state: tauri::State<'_, SerialState>,
+    options: SerialOpenOptions,
+) -> Result<SerialStatus, String> {
     // 已连接则先断开，保证状态干净
     if state.running.load(Ordering::SeqCst) {
         let _ = serial_disconnect_impl(&state);
@@ -196,8 +199,10 @@ pub fn serial_connect(state: tauri::State<'_, SerialState>, options: SerialOpenO
 
     let writer: Box<dyn serialport::SerialPort> = port;
 
-    state
-        .push_log("sys", format!("已连接到 {} @ {} bps", options.port_name, baud_rate));
+    state.push_log(
+        "sys",
+        format!("已连接到 {} @ {} bps", options.port_name, baud_rate),
+    );
 
     // 存写句柄
     {
@@ -208,11 +213,17 @@ pub fn serial_connect(state: tauri::State<'_, SerialState>, options: SerialOpenO
         *w = Some(writer);
     }
     {
-        let mut p = state.current_port.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+        let mut p = state
+            .current_port
+            .lock()
+            .map_err(|_| "串口状态锁被污染".to_string())?;
         *p = Some(options.port_name.clone());
     }
     {
-        let mut b = state.current_baud.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+        let mut b = state
+            .current_baud
+            .lock()
+            .map_err(|_| "串口状态锁被污染".to_string())?;
         *b = Some(baud_rate);
     }
 
@@ -288,16 +299,29 @@ fn serial_disconnect_impl(state: &SerialState) -> Result<SerialStatus, String> {
 
     // 释放句柄，读线程会因句柄关闭而结束
     {
-        let mut w = state.writer.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+        let mut w = state
+            .writer
+            .lock()
+            .map_err(|_| "串口状态锁被污染".to_string())?;
         *w = None;
     }
-    let port = state.current_port.lock().map_err(|_| "串口状态锁被污染".to_string())?.clone();
+    let port = state
+        .current_port
+        .lock()
+        .map_err(|_| "串口状态锁被污染".to_string())?
+        .clone();
     {
-        let mut p = state.current_port.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+        let mut p = state
+            .current_port
+            .lock()
+            .map_err(|_| "串口状态锁被污染".to_string())?;
         *p = None;
     }
     {
-        let mut b = state.current_baud.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+        let mut b = state
+            .current_baud
+            .lock()
+            .map_err(|_| "串口状态锁被污染".to_string())?;
         *b = None;
     }
 
@@ -323,11 +347,7 @@ pub fn serial_disconnect(state: tauri::State<'_, SerialState>) -> Result<SerialS
 #[command]
 pub fn serial_status(state: tauri::State<'_, SerialState>) -> Result<SerialStatus, String> {
     let connected = state.running.load(Ordering::SeqCst)
-        && state
-            .writer
-            .lock()
-            .map(|w| w.is_some())
-            .unwrap_or(false);
+        && state.writer.lock().map(|w| w.is_some()).unwrap_or(false);
     let port = state.current_port.lock().ok().and_then(|p| p.clone());
     let baud = state.current_baud.lock().ok().and_then(|b| *b);
     Ok(SerialStatus {
@@ -341,7 +361,10 @@ pub fn serial_status(state: tauri::State<'_, SerialState>) -> Result<SerialStatu
 /// 发送文本到串口
 #[command]
 pub fn serial_write(state: tauri::State<'_, SerialState>, data: String) -> Result<(), String> {
-    let mut guard = state.writer.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+    let mut guard = state
+        .writer
+        .lock()
+        .map_err(|_| "串口状态锁被污染".to_string())?;
     let port = guard.as_mut().ok_or_else(|| "串口未连接".to_string())?;
     port.write_all(data.as_bytes())
         .map_err(|e| format!("发送失败: {e}"))?;
@@ -358,7 +381,10 @@ pub fn serial_read_logs(
     state: tauri::State<'_, SerialState>,
     since_seq: u64,
 ) -> Result<Vec<SerialLine>, String> {
-    let guard = state.logs.lock().map_err(|_| "日志缓冲锁被污染".to_string())?;
+    let guard = state
+        .logs
+        .lock()
+        .map_err(|_| "日志缓冲锁被污染".to_string())?;
     let lines: Vec<SerialLine> = guard
         .iter()
         .filter(|l| l.seq > since_seq)
@@ -379,7 +405,10 @@ pub fn serial_clear_logs(state: tauri::State<'_, SerialState>) -> Result<(), Str
 /// 这里按经典接法（DTR=EN, RTS=BOOT）实现，失败不影响已有连接。
 #[command]
 pub fn serial_reset(state: tauri::State<'_, SerialState>) -> Result<(), String> {
-    let mut guard = state.writer.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+    let mut guard = state
+        .writer
+        .lock()
+        .map_err(|_| "串口状态锁被污染".to_string())?;
     let port = guard.as_mut().ok_or_else(|| "串口未连接".to_string())?;
 
     // 进入复位序列：DTR=false 拉低 EN 使芯片复位
@@ -402,7 +431,10 @@ pub fn serial_set_signals(
     dtr: bool,
     rts: bool,
 ) -> Result<(), String> {
-    let mut guard = state.writer.lock().map_err(|_| "串口状态锁被污染".to_string())?;
+    let mut guard = state
+        .writer
+        .lock()
+        .map_err(|_| "串口状态锁被污染".to_string())?;
     let port = guard.as_mut().ok_or_else(|| "串口未连接".to_string())?;
     port.write_data_terminal_ready(dtr)
         .map_err(|e| format!("设置 DTR 失败: {e}"))?;

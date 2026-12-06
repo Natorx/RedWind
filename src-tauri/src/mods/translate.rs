@@ -102,7 +102,9 @@ fn split_chunks(text: &str, max_chars: usize) -> Vec<String> {
             let break_at = current
                 .char_indices()
                 .rev()
-                .find(|(_, c)| matches!(c, '\n' | '。' | '！' | '？' | '.' | '!' | '?' | ';' | '；'))
+                .find(|(_, c)| {
+                    matches!(c, '\n' | '。' | '！' | '？' | '.' | '!' | '?' | ';' | '；')
+                })
                 .map(|(i, c)| i + c.len_utf8());
 
             match break_at {

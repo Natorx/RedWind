@@ -1,8 +1,10 @@
 /**
  * client/pages/ImageStage.tsx
- * @Description: 图片暂存 —— 一键把剪贴板图片存入临时图库，并可 scp 传到远程主机
+ * @Description: 个人媒体 —— 一键把剪贴板图片存入临时图库，并可 scp 传到远程主机；
+ *               右侧面板还提供屏幕录制
  *
  * 依赖的后端命令见 src-tauri/src/mods/clipboard_image.rs
+ *                     src-tauri/src/mods/screen_recording.rs
  */
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +22,8 @@ import {
   X,
   CheckSquare,
   Square,
+  ChevronDown,
+  Video,
 } from 'lucide-react';
 import PageBox from '../components/PageBox';
 import Modal from '../components/Modal';
@@ -78,6 +82,28 @@ interface TestResult {
   /** 本次实际使用的私钥路径，便于排查 */
   keyUsed: string;
   target: string;
+}
+
+/** 一次录屏结束后的结果（与后端 StopResult 对应） */
+interface RecordingResult {
+  ok: boolean;
+  path: string;
+  file_name: string;
+  dir: string;
+  bytes: number;
+  duration_secs: number;
+  error: string;
+}
+
+/** 一块显示器（与后端 DisplayInfo 对应） */
+interface DisplayInfo {
+  index: number;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  primary: boolean;
 }
 
 const EMPTY_HOST = {
@@ -154,6 +180,21 @@ const ImageStage: React.FC = () => {
     target: string;
   } | null>(null);
 
+  /** 右侧「文件传输」面板展开状态（手风琴，默认展开） */
+  const [transferOpen, setTransferOpen] = useState(true);
+  /** 录屏中 */
+  const [recording, setRecording] = useState(false);
+  /** 录屏已进行秒数 */
+  const [recSecs, setRecSecs] = useState(0);
+  /** 启停录屏中（防止连点） */
+  const [recBusy, setRecBusy] = useState(false);
+  /** 最近一次录屏结果 */
+  const [recResult, setRecResult] = useState<RecordingResult | null>(null);
+  /** 可选显示器列表 */
+  const [displays, setDisplays] = useState<DisplayInfo[]>([]);
+  /** 选中的屏幕；null 表示录全部屏幕 */
+  const [recDisplay, setRecDisplay] = useState<number | null>(null);
+
   const selectedHost = useMemo(
     () => hosts.find((h) => h.id === hostId) ?? null,
     [hosts, hostId],
@@ -197,10 +238,27 @@ const ImageStage: React.FC = () => {
     }
   }, []);
 
+  /** 加载显示器列表；失败时静默降级为「只录全部屏幕」 */
+  const loadDisplays = useCallback(async () => {
+    try {
+      const list = await invoke<DisplayInfo[]>('list_displays');
+      setDisplays(list);
+      setRecDisplay((prev) => {
+        // 之前选的屏若已断开，回退到全部屏幕
+        if (prev !== null && !list.some((d) => d.index === prev)) return null;
+        return prev;
+      });
+    } catch (err) {
+      console.error('加载显示器失败:', err);
+      setDisplays([]);
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     void loadHosts();
-  }, [refresh, loadHosts]);
+    void loadDisplays();
+  }, [refresh, loadHosts, loadDisplays]);
 
   /* ---------- 一键暂存剪贴板 ---------- */
 
@@ -306,6 +364,90 @@ const ImageStage: React.FC = () => {
     } catch (err) {
       showMsg(`打开目录失败：${String(err)}`, 'error');
     }
+  };
+
+  /* ---------- 录屏 ---------- */
+
+  const startRecording = async () => {
+    if (recBusy || recording) return;
+    setRecBusy(true);
+    try {
+      // null = 整块桌面；否则只录选中的那块屏
+      await invoke<string>('start_screen_recording', {
+        displayIndex: recDisplay,
+      });
+      setRecording(true);
+      setRecSecs(0);
+      setRecResult(null);
+      showMsg(
+        recDisplay === null
+          ? '已开始录屏（全部屏幕）'
+          : `已开始录屏（${displays.find((d) => d.index === recDisplay)?.name ?? '所选屏幕'}）`,
+        'success',
+        2000,
+      );
+    } catch (err) {
+      showMsg(String(err), 'error', 4000);
+    } finally {
+      setRecBusy(false);
+    }
+  };
+
+  const stopRecording = async () => {
+    if (recBusy || !recording) return;
+    setRecBusy(true);
+    try {
+      // 后端会等 ffmpeg 收尾封装，可能耗时一两秒
+      const res = await invoke<RecordingResult>('stop_screen_recording');
+      setRecResult(res);
+      setRecording(false);
+      if (res.ok) {
+        showMsg(`录屏已保存：${res.file_name}`, 'success', 3000);
+      } else {
+        showMsg(res.error || '录屏失败', 'error', 4000);
+      }
+    } catch (err) {
+      showMsg(`结束录屏失败：${String(err)}`, 'error', 4000);
+      setRecording(false);
+    } finally {
+      setRecBusy(false);
+    }
+  };
+
+  /** 录制计时；同时兜住「后端已在录、前端刚打开页面」的情况 */
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => {
+      invoke<[boolean, number]>('recording_status')
+        .then(([active, secs]) => {
+          setRecSecs(secs);
+          // 后端已不在录制（例如被外部结束），同步前端状态
+          if (!active) setRecording(false);
+        })
+        .catch(() => {
+          /* 状态查询失败时保持原样，下一轮再试 */
+        });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  /** 打开录屏文件所在目录 */
+  const openRecordingDir = async () => {
+    try {
+      const dir =
+        recResult?.dir || (await invoke<string>('recording_directory'));
+      await invoke('open_path', { path: dir });
+    } catch (err) {
+      showMsg(`打开目录失败：${String(err)}`, 'error');
+    }
+  };
+
+  /** 秒数格式化为 HH:MM:SS */
+  const formatDuration = (secs: number) => {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(Math.floor(secs / 3600))}:${p(Math.floor((secs % 3600) / 60))}:${p(
+      secs % 60,
+    )}`;
   };
 
   /* ---------- 传输 ---------- */
@@ -648,186 +790,395 @@ const ImageStage: React.FC = () => {
             )}
           </section>
 
-          {/* 右：传输面板 */}
-          <aside
-            className="w-full lg:w-80 shrink-0 bg-neutral-900/80 rounded-xl
-              border border-red-500/15 overflow-hidden lg:sticky lg:top-6"
-          >
-            <div
-              className="px-4 pt-3.5 pb-3 border-b border-red-500/15
-                flex items-center justify-between gap-2"
-            >
-              <div className="flex items-center gap-2">
-                <Server size={15} className="text-red-400" />
-                <h2 className="text-[0.813rem] font-semibold text-white">
-                  文件传输
-                </h2>
-              </div>
-              <button
-                onClick={() => openHostForm()}
-                title="添加主机"
-                className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
-                    border-none hover:bg-red-500 hover:text-white transition-colors"
+          {/* 右侧：文件传输（可折叠）+ 屏幕录制 */}
+          <aside className="w-full lg:w-80 shrink-0 flex flex-col gap-4 lg:sticky lg:top-6">
+            {/* ---------------- 文件传输（手风琴） ---------------- */}
+            <div className="bg-neutral-900/80 rounded-xl border border-red-500/15 overflow-hidden">
+              {/* 标题栏：点击整行切换展开/收起 */}
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={transferOpen}
+                onClick={() => setTransferOpen((v) => !v)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setTransferOpen((v) => !v);
+                  }
+                }}
+                className="w-full px-4 pt-3.5 pb-3 flex items-center justify-between gap-2
+                    cursor-pointer select-none hover:bg-neutral-800/40 transition-colors
+                    outline-none focus-visible:ring-1 focus-visible:ring-red-500/50"
               >
-                <Plus size={14} />
-              </button>
-            </div>
-
-            <div className="p-4 flex flex-col gap-4">
-              {hosts.length === 0 ? (
-                <div className="text-center py-6">
-                  <p className="text-xs text-gray-400">还没有可传输的主机</p>
-                  <button
-                    onClick={() => openHostForm()}
-                    className="mt-3 px-3 py-1.5 text-xs rounded-md bg-red-500 text-white
-                        cursor-pointer border-none hover:bg-red-600 transition-colors"
-                  >
-                    添加主机
-                  </button>
+                <div className="flex items-center gap-2">
+                  <Server size={15} className="text-red-400" />
+                  <h2 className="text-[0.813rem] font-semibold text-white">
+                    文件传输
+                  </h2>
+                  <span className="text-[0.625rem] text-gray-500">
+                    {hosts.length > 0 ? `${hosts.length} 台主机` : ''}
+                  </span>
                 </div>
-              ) : (
-                <>
-                  {/* 主机选择 */}
-                  <div>
-                    <label className="block text-[0.688rem] text-gray-400 mb-1.5">
-                      目标主机
-                    </label>
-                    <select
-                      value={hostId ?? ''}
-                      onChange={(e) => {
-                        setHostId(
-                          e.target.value ? Number(e.target.value) : null,
-                        );
-                        setTestResult(null);
-                      }}
-                      className="w-full px-3 py-2 text-sm bg-neutral-800 border border-red-500/20
-                          rounded-lg text-white outline-none focus:border-red-500/60 transition-colors"
-                    >
-                      {hosts.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={(e) => {
+                      // 阻止冒泡，避免点「添加」时把面板收起
+                      e.stopPropagation();
+                      // 新主机表单放在收起状态下也需要可见，所以先展开
+                      setTransferOpen(true);
+                      openHostForm();
+                    }}
+                    title="添加主机"
+                    className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
+                        border-none hover:bg-red-500 hover:text-white transition-colors"
+                  >
+                    <Plus size={14} />
+                  </button>
+                  <ChevronDown
+                    size={15}
+                    className={`text-gray-400 transition-transform duration-200 ${
+                      transferOpen ? '' : '-rotate-90'
+                    }`}
+                  />
+                </div>
+              </div>
 
-                  {selectedHost && (
-                    <>
-                      <div
-                        className="text-[0.688rem] text-gray-500 leading-relaxed
-                          bg-neutral-800/50 rounded-lg p-2.5 border border-red-500/10"
-                      >
-                        <div className="text-gray-300">
-                          {selectedHost.user}@{selectedHost.host}:
-                          {selectedHost.port}
-                        </div>
-                        <div className="mt-1 break-all">
-                          目标：{selectedHost.remote_dir}
-                        </div>
-                        {selectedHost.key_path && (
-                          <div className="mt-1 break-all">
-                            密钥：{selectedHost.key_path}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => void testHost()}
-                          disabled={testing}
-                          className="flex-1 px-3 py-1.5 text-xs rounded-md bg-gray-700/60 text-gray-200
-                              cursor-pointer border-none hover:bg-gray-600 transition-colors
-                              disabled:opacity-50"
-                        >
-                          {testing ? '测试中…' : '测试连接'}
-                        </button>
-                        <button
-                          onClick={() => openHostForm(selectedHost)}
-                          title="编辑主机"
-                          className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
-                              border-none hover:bg-red-500 hover:text-white transition-colors"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          onClick={() => void removeHost()}
-                          title="删除主机"
-                          className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
-                              border-none hover:bg-red-500 hover:text-white transition-colors"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-
-                      {/* 测试结果 */}
-                      {testResult && (
-                        <div
-                          className={`text-[0.688rem] rounded-lg p-2.5 border leading-relaxed ${
-                            testResult.ok
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                              : 'bg-red-500/10 border-red-500/30 text-red-400'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            {testResult.ok ? (
-                              <Check size={12} />
-                            ) : (
-                              <AlertCircle size={12} />
-                            )}
-                            {testResult.ok ? '连接成功' : '连接失败'}
-                          </div>
-                          {testResult.ok && !testResult.dirExists && (
-                            <div className="mt-1 text-amber-400">
-                              目标目录不存在，传输将失败
-                            </div>
-                          )}
-                          {!testResult.ok && (
-                            <div className="mt-1 leading-relaxed">
-                              {/* 后端已把 SSH 英文报错翻译成可操作提示，优先展示 */}
-                              {testResult.hint || testResult.stderr}
-                            </div>
-                          )}
-                          {!testResult.ok && testResult.keyUsed && (
-                            <div className="mt-1 break-all opacity-70">
-                              使用的私钥：{testResult.keyUsed}
-                            </div>
-                          )}
-                          {testResult.ok && testResult.keyUsed && (
-                            <div className="mt-1 break-all opacity-70">
-                              私钥：{testResult.keyUsed}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 传输 */}
+              {/* 内容区：展开时渲染，收起时整体移除 */}
+              {transferOpen && (
+                <div className="px-4 pt-1 pb-4 flex flex-col gap-4 border-t border-red-500/15">
+                  {hosts.length === 0 ? (
+                    <div className="text-center py-6">
+                      <p className="text-xs text-gray-400">
+                        还没有可传输的主机
+                      </p>
                       <button
-                        onClick={() => void doTransfer()}
-                        disabled={transferring || selected.size === 0}
-                        className="flex items-center justify-center gap-2 w-full px-4 py-2 text-sm
-                            font-medium rounded-lg cursor-pointer border-none transition-colors
-                            bg-red-500 hover:bg-red-600 text-white
-                            disabled:opacity-50 disabled:cursor-not-allowed"
+                        onClick={() => openHostForm()}
+                        className="mt-3 px-3 py-1.5 text-xs rounded-md bg-red-500 text-white
+                            cursor-pointer border-none hover:bg-red-600 transition-colors"
                       >
-                        {transferring ? (
-                          <RefreshCw size={15} className="animate-spin" />
-                        ) : (
-                          <Upload size={15} />
-                        )}
-                        {transferring
-                          ? '传输中…'
-                          : `传输 ${selected.size > 0 ? `${selected.size} 张` : '选中图片'}`}
+                        添加主机
                       </button>
+                    </div>
+                  ) : (
+                    <>
+                      {/* 主机选择 */}
+                      <div>
+                        <label className="block text-[0.688rem] text-gray-400 mb-1.5">
+                          目标主机
+                        </label>
+                        <select
+                          value={hostId ?? ''}
+                          onChange={(e) => {
+                            setHostId(
+                              e.target.value ? Number(e.target.value) : null,
+                            );
+                            setTestResult(null);
+                          }}
+                          className="w-full px-3 py-2 text-sm bg-neutral-800 border border-red-500/20
+                            rounded-lg text-white outline-none focus:border-red-500/60 transition-colors"
+                        >
+                          {hosts.map((h) => (
+                            <option key={h.id} value={h.id}>
+                              {h.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                      {selected.size === 0 && (
-                        <p className="text-[0.688rem] text-gray-500 text-center -mt-2">
-                          在上方图库中勾选要传输的图片
-                        </p>
+                      {selectedHost && (
+                        <>
+                          <div
+                            className="text-[0.688rem] text-gray-500 leading-relaxed
+                            bg-neutral-800/50 rounded-lg p-2.5 border border-red-500/10"
+                          >
+                            <div className="text-gray-300">
+                              {selectedHost.user}@{selectedHost.host}:
+                              {selectedHost.port}
+                            </div>
+                            <div className="mt-1 break-all">
+                              目标：{selectedHost.remote_dir}
+                            </div>
+                            {selectedHost.key_path && (
+                              <div className="mt-1 break-all">
+                                密钥：{selectedHost.key_path}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => void testHost()}
+                              disabled={testing}
+                              className="flex-1 px-3 py-1.5 text-xs rounded-md bg-gray-700/60 text-gray-200
+                                cursor-pointer border-none hover:bg-gray-600 transition-colors
+                                disabled:opacity-50"
+                            >
+                              {testing ? '测试中…' : '测试连接'}
+                            </button>
+                            <button
+                              onClick={() => openHostForm(selectedHost)}
+                              title="编辑主机"
+                              className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
+                                border-none hover:bg-red-500 hover:text-white transition-colors"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              onClick={() => void removeHost()}
+                              title="删除主机"
+                              className="p-1.5 rounded-md bg-gray-700/60 text-gray-300 cursor-pointer
+                                border-none hover:bg-red-500 hover:text-white transition-colors"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+
+                          {/* 测试结果 */}
+                          {testResult && (
+                            <div
+                              className={`text-[0.688rem] rounded-lg p-2.5 border leading-relaxed ${
+                                testResult.ok
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                  : 'bg-red-500/10 border-red-500/30 text-red-400'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                {testResult.ok ? (
+                                  <Check size={12} />
+                                ) : (
+                                  <AlertCircle size={12} />
+                                )}
+                                {testResult.ok ? '连接成功' : '连接失败'}
+                              </div>
+                              {testResult.ok && !testResult.dirExists && (
+                                <div className="mt-1 text-amber-400">
+                                  目标目录不存在，传输将失败
+                                </div>
+                              )}
+                              {!testResult.ok && (
+                                <div className="mt-1 leading-relaxed">
+                                  {/* 后端已把 SSH 英文报错翻译成可操作提示，优先展示 */}
+                                  {testResult.hint || testResult.stderr}
+                                </div>
+                              )}
+                              {!testResult.ok && testResult.keyUsed && (
+                                <div className="mt-1 break-all opacity-70">
+                                  使用的私钥：{testResult.keyUsed}
+                                </div>
+                              )}
+                              {testResult.ok && testResult.keyUsed && (
+                                <div className="mt-1 break-all opacity-70">
+                                  私钥：{testResult.keyUsed}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* 传输 */}
+                          <button
+                            onClick={() => void doTransfer()}
+                            disabled={transferring || selected.size === 0}
+                            className="flex items-center justify-center gap-2 w-full px-4 py-2 text-sm
+                              font-medium rounded-lg cursor-pointer border-none transition-colors
+                              bg-red-500 hover:bg-red-600 text-white
+                              disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {transferring ? (
+                              <RefreshCw size={15} className="animate-spin" />
+                            ) : (
+                              <Upload size={15} />
+                            )}
+                            {transferring
+                              ? '传输中…'
+                              : `传输 ${selected.size > 0 ? `${selected.size} 张` : '选中图片'}`}
+                          </button>
+
+                          {selected.size === 0 && (
+                            <p className="text-[0.688rem] text-gray-500 text-center -mt-2">
+                              在上方图库中勾选要传输的图片
+                            </p>
+                          )}
+                        </>
                       )}
                     </>
                   )}
-                </>
+                </div>
               )}
+            </div>
+
+            {/* ---------------- 屏幕录制 ---------------- */}
+            <div className="bg-neutral-900/80 rounded-xl border border-red-500/15 overflow-hidden">
+              <div className="px-4 pt-3.5 pb-3 border-b border-red-500/15 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Video
+                    size={15}
+                    className={recording ? 'text-red-500' : 'text-red-400'}
+                  />
+                  <h2 className="text-[0.813rem] font-semibold text-white">
+                    屏幕录制
+                  </h2>
+                  {/* 录制中的红点 + 计时 */}
+                  {recording && (
+                    <span className="flex items-center gap-1.5 text-[0.688rem] text-red-400 tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                      {formatDuration(recSecs)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 flex flex-col gap-3">
+                {/* 选择屏幕：多显示器时可指定只录其中一块 */}
+                {displays.length > 1 && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-[0.688rem] text-gray-400">
+                        录制屏幕
+                      </label>
+                      <button
+                        onClick={() => void loadDisplays()}
+                        disabled={recording}
+                        title="重新检测显示器"
+                        className="text-[0.625rem] text-gray-500 cursor-pointer bg-transparent
+                            border-none hover:text-red-400 transition-colors
+                            disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        刷新
+                      </button>
+                    </div>
+                    <select
+                      value={recDisplay ?? ''}
+                      onChange={(e) =>
+                        setRecDisplay(
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                      disabled={recording}
+                      className="w-full px-3 py-2 text-sm bg-neutral-800 border border-red-500/20
+                          rounded-lg text-white outline-none focus:border-red-500/60 transition-colors
+                          disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      <option value="">全部屏幕（合并为一张）</option>
+                      {displays.map((d) => (
+                        <option key={d.index} value={d.index}>
+                          {d.name} · {d.width}×{d.height}
+                        </option>
+                      ))}
+                    </select>
+                    {/* 录制中锁定选择，避免中途换屏导致前后画面尺寸不一致 */}
+                    {recording && (
+                      <p className="text-[0.625rem] text-gray-500 mt-1">
+                        录制中无法切换屏幕
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  onClick={() =>
+                    void (recording ? stopRecording() : startRecording())
+                  }
+                  disabled={recBusy}
+                  className={`flex items-center justify-center gap-2 w-full px-4 py-2 text-sm
+                      font-medium rounded-lg cursor-pointer border-none transition-colors
+                      disabled:opacity-50 disabled:cursor-not-allowed ${
+                        recording
+                          ? 'bg-red-500 hover:bg-red-600 text-white'
+                          : 'bg-gray-700/60 text-gray-200 hover:bg-gray-600'
+                      }`}
+                >
+                  {recBusy ? (
+                    <RefreshCw size={15} className="animate-spin" />
+                  ) : recording ? (
+                    <Square size={15} />
+                  ) : (
+                    <Video size={15} />
+                  )}
+                  {recBusy
+                    ? recording
+                      ? '正在保存…'
+                      : '正在启动…'
+                    : recording
+                      ? '结束录屏'
+                      : '开始录屏'}
+                </button>
+
+                {!recording && !recResult && (
+                  <p className="text-[0.688rem] text-gray-500 leading-relaxed">
+                    仅录制画面，不含系统声。
+                    {displays.length > 1
+                      ? '选某块屏幕只录该屏；选「全部屏幕」会把多屏拼成一张宽画面。'
+                      : ''}
+                  </p>
+                )}
+
+                {/* 录制结果：保存位置 + 一键打开 */}
+                {recResult && !recording && (
+                  <div
+                    className={`text-[0.688rem] rounded-lg p-2.5 border leading-relaxed ${
+                      recResult.ok
+                        ? 'bg-emerald-500/10 border-emerald-500/30'
+                        : 'bg-red-500/10 border-red-500/30'
+                    }`}
+                  >
+                    {recResult.ok ? (
+                      <>
+                        <div className="flex items-center gap-1.5 text-emerald-400">
+                          <Check size={12} />
+                          已保存 · {formatDuration(
+                            recResult.duration_secs,
+                          )} · {humanSize(recResult.bytes)}
+                        </div>
+                        <div
+                          className="mt-1.5 text-gray-300 truncate"
+                          title={recResult.file_name}
+                        >
+                          {recResult.file_name}
+                        </div>
+                        <div
+                          className="mt-1 text-gray-500 break-all"
+                          title={recResult.dir}
+                        >
+                          {recResult.dir}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-start gap-1.5 text-red-400">
+                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                        {recResult.error || '录制失败'}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 mt-2.5">
+                      <button
+                        onClick={() => void openRecordingDir()}
+                        className="flex items-center justify-center gap-1.5 flex-1 px-3 py-1.5
+                            text-xs rounded-md bg-gray-700/60 text-gray-200 cursor-pointer
+                            border-none hover:bg-red-500 hover:text-white transition-colors"
+                      >
+                        <FolderOpen size={12} />
+                        打开存储路径
+                      </button>
+                      {recResult.ok && (
+                        <button
+                          onClick={() => {
+                            void invoke('open_path', {
+                              path: recResult.path,
+                            }).catch((err) =>
+                              showMsg(`打开视频失败：${String(err)}`, 'error'),
+                            );
+                          }}
+                          title="用系统默认播放器打开视频"
+                          className="px-3 py-1.5 text-xs rounded-md bg-gray-700/60 text-gray-200
+                              cursor-pointer border-none hover:bg-gray-600 transition-colors"
+                        >
+                          播放
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </aside>
         </div>

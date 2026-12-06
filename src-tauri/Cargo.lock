@@ -4750,7 +4750,7 @@ dependencies = [
 
 [[package]]
 name = "red-wind"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "chrono",
  "dotenv",

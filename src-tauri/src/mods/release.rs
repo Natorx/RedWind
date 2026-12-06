@@ -213,8 +213,7 @@ pub fn init_release_database() -> Result<ReleaseDbState, String> {
         .unwrap_or(false);
 
     let dir = if dev_mode {
-        crate::mods::path_set::get_dev_data_dir()
-            .map_err(|e| e.to_string())?
+        crate::mods::path_set::get_dev_data_dir().map_err(|e| e.to_string())?
     } else {
         crate::mods::path_set::get_prod_data_dir_image()
     };
@@ -324,7 +323,11 @@ fn write_cargo_toml_version(path: &Path, new_version: &str) -> Result<(), String
 ///   name = "red-wind"
 ///   version = "0.7.1"
 /// 需要按 name 精确定位，不能盲改（否则会改到依赖的版本）。
-fn write_cargo_lock_version(path: &Path, pkg_name: &str, new_version: &str) -> Result<bool, String> {
+fn write_cargo_lock_version(
+    path: &Path,
+    pkg_name: &str,
+    new_version: &str,
+) -> Result<bool, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut out = String::with_capacity(raw.len());
     let mut current_name: Option<String> = None;
@@ -409,7 +412,10 @@ pub fn scan_project(root: String) -> Result<ProjectInfo, String> {
             "识别为 Tauri 应用（package.json + src-tauri/tauri.conf.json）".to_string(),
         )
     } else if has_pkg {
-        (ProjectKind::Node, "识别为 Node 项目（package.json）".to_string())
+        (
+            ProjectKind::Node,
+            "识别为 Node 项目（package.json）".to_string(),
+        )
     } else if has_cargo {
         (
             ProjectKind::Rust,
@@ -543,7 +549,12 @@ pub fn scan_project(root: String) -> Result<ProjectInfo, String> {
     }
 
     // ---- 构建命令 ----
-    let (build_command, build_dir, artifact_dir, artifact_ext): (String, String, String, Vec<String>) = match kind {
+    let (build_command, build_dir, artifact_dir, artifact_ext): (
+        String,
+        String,
+        String,
+        Vec<String>,
+    ) = match kind {
         ProjectKind::Tauri => (
             "npx tauri build".to_string(),
             String::new(),
@@ -586,13 +597,21 @@ pub fn scan_project(root: String) -> Result<ProjectInfo, String> {
     // ---- git ----
     let (branch, upstream, dirty) = {
         let (ok, out) = run_capture(&root_path, "git", &["rev-parse", "--abbrev-ref", "HEAD"]);
-        let branch = if ok { out.trim().to_string() } else { String::new() };
+        let branch = if ok {
+            out.trim().to_string()
+        } else {
+            String::new()
+        };
         let (uok, uout) = run_capture(
             &root_path,
             "git",
             &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
         );
-        let upstream = if uok { uout.trim().to_string() } else { String::new() };
+        let upstream = if uok {
+            uout.trim().to_string()
+        } else {
+            String::new()
+        };
         let (sok, sout) = run_capture(&root_path, "git", &["status", "--porcelain"]);
         let dirty = sok && !sout.trim().is_empty();
         (branch, upstream, dirty)
@@ -629,8 +648,8 @@ pub fn apply_version(
         return Ok(vec!["未选择任何文件，跳过".to_string()]);
     }
     // 版本号格式校验（允许预发布后缀）
-    let re = regex::Regex::new(r"^\d+\.\d+\.\d+([\-+][0-9A-Za-z.\-]+)?$")
-        .map_err(|e| e.to_string())?;
+    let re =
+        regex::Regex::new(r"^\d+\.\d+\.\d+([\-+][0-9A-Za-z.\-]+)?$").map_err(|e| e.to_string())?;
     if !re.is_match(new_version.trim()) {
         return Err(format!(
             "版本号格式不合法：{}（应形如 1.2.3 或 1.2.3-beta.1）",
@@ -643,11 +662,16 @@ pub fn apply_version(
 
     for rel in &files {
         let p = root_path.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
-        let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
 
         let r = if name == "Cargo.lock" {
             // lock 需要按本包名精确定位
-            let pkg_name = if root_path.join("src-tauri").join("Cargo.toml").is_file() && rel.contains("src-tauri") {
+            let pkg_name = if root_path.join("src-tauri").join("Cargo.toml").is_file()
+                && rel.contains("src-tauri")
+            {
                 read_cargo_package_name(&root_path.join("src-tauri").join("Cargo.toml"))
             } else {
                 read_cargo_package_name(&root_path.join("Cargo.toml"))
@@ -690,7 +714,10 @@ fn read_cargo_package_name(path: &Path) -> Option<String> {
             continue;
         }
         if in_package && t.starts_with("name") {
-            return t.split('=').nth(1).map(|v| v.trim().trim_matches('"').to_string());
+            return t
+                .split('=')
+                .nth(1)
+                .map(|v| v.trim().trim_matches('"').to_string());
         }
     }
     None
@@ -911,7 +938,10 @@ pub fn extract_artifacts(
         }
         // 若指定了扩展名，则按扩展名过滤
         if !exts.is_empty() {
-            let name = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
             if !exts.iter().any(|x| name.ends_with(&x.to_lowercase())) {
                 continue;
             }
@@ -939,10 +969,18 @@ pub fn extract_artifacts(
         logs.push(format!(
             "⚠ 未在 {} 中找到匹配的文件（扩展名过滤：{}）",
             src.display(),
-            if exts.is_empty() { "无".to_string() } else { exts.join(", ") }
+            if exts.is_empty() {
+                "无".to_string()
+            } else {
+                exts.join(", ")
+            }
         ));
     } else {
-        logs.push(format!("共复制 {} 个文件 → {}", copied, dest_path.display()));
+        logs.push(format!(
+            "共复制 {} 个文件 → {}",
+            copied,
+            dest_path.display()
+        ));
     }
     Ok(logs)
 }
@@ -996,7 +1034,11 @@ pub fn git_push(root: String, force: bool) -> Result<String, String> {
     if !ok {
         return Err(format!("git push 失败：{}", out));
     }
-    Ok(if out.is_empty() { "已推送".to_string() } else { out })
+    Ok(if out.is_empty() {
+        "已推送".to_string()
+    } else {
+        out
+    })
 }
 
 /// 查询 git 状态摘要（供界面显示）
@@ -1195,7 +1237,9 @@ pub fn list_release_configs(state: State<'_, ReleaseDbState>) -> Result<Vec<Save
     let mut stmt = conn
         .prepare("SELECT * FROM release_configs ORDER BY updated_at DESC, id DESC")
         .map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], row_to_config).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], row_to_config)
+        .map_err(|e| e.to_string())?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|e| e.to_string())
 }
@@ -1212,4 +1256,3 @@ pub fn delete_release_config(state: State<'_, ReleaseDbState>, id: i64) -> Resul
         .map_err(|e| e.to_string())?;
     Ok(n > 0)
 }
-

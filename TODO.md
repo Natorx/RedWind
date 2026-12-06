@@ -28,6 +28,7 @@ Todo：二维码的反向解码
 # 📋Finished
 #### Level1
 - ✔️ 英语打字练习
+- ✔️ 个人媒体：剪贴板暂存 + scp 传输 + 屏幕录制（支持多屏单独录制）
 [todo] export feature
 - ✔️ 📊图表
 - ✔️ 录音机

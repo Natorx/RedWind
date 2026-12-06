@@ -1,10 +1,10 @@
 /* src-tauri/src/mods/sqlite.rs
 description:增删改查逻辑*/
+use crate::mods::path_set;
 use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::State;
-use crate::mods::path_set;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SidebarItem {

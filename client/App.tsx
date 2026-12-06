@@ -10,12 +10,20 @@ import { useEffect, useRef } from 'react';
 
 function App() {
   const activeItem = useAppStore((state) => state.activeItem);
+  const setActiveItem = useAppStore((state) => state.setActiveItem);
   const serverpush = useAppStore((state) => state.serverpush);
   const { showMsg } = useMsg();
 
   // 使用 ref 存储 showMsg，避免依赖变化导致 useEffect 重复执行
   const showMsgRef = useRef(showMsg);
   showMsgRef.current = showMsg;
+
+  // 已下线模块（如频道）可能残留在 localStorage，自动回到首页
+  useEffect(() => {
+    if (!contentMap[activeItem]) {
+      setActiveItem('start');
+    }
+  }, [activeItem, setActiveItem]);
 
   // ---------- SSE 连接（保持原有逻辑）----------
   useEffect(() => {
@@ -41,7 +49,7 @@ function App() {
         <Sidebar />
         <main className="main-content scroll-none flex-1 flex flex-col overflow-y-auto">
           <div className="content-wrapper flex-1">
-            {contentMap[activeItem] || <div>内容未找到</div>}
+            {contentMap[activeItem] ?? contentMap.start}
           </div>
         </main>
         <DrawerPage />

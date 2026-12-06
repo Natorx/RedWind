@@ -1,5 +1,5 @@
 /* src-tauri/src/mods/clipboard_image.rs
-description: 「图片暂存」模块 —— 一键把剪贴板里的图片存进本地临时图库，并可传到远程主机
+description: 「个人媒体」模块 —— 一键把剪贴板里的图片存进本地临时图库，并可传到远程主机
 
 构成：
   StagedImage   图库中的一条记录（文件落在磁盘，库里只存元数据）
@@ -401,12 +401,10 @@ mod clipboard {
         if dib.len() < 40 {
             return None;
         }
-        let rd_u32 = |o: usize| -> u32 {
-            u32::from_le_bytes([dib[o], dib[o + 1], dib[o + 2], dib[o + 3]])
-        };
-        let rd_i32 = |o: usize| -> i32 {
-            i32::from_le_bytes([dib[o], dib[o + 1], dib[o + 2], dib[o + 3]])
-        };
+        let rd_u32 =
+            |o: usize| -> u32 { u32::from_le_bytes([dib[o], dib[o + 1], dib[o + 2], dib[o + 3]]) };
+        let rd_i32 =
+            |o: usize| -> i32 { i32::from_le_bytes([dib[o], dib[o + 1], dib[o + 2], dib[o + 3]]) };
         let rd_u16 = |o: usize| -> u16 { u16::from_le_bytes([dib[o], dib[o + 1]]) };
 
         let header_size = rd_u32(0) as usize;
@@ -443,7 +441,11 @@ mod clipboard {
         } else if bit_count <= 8 {
             // 调色板：每个表项 4 字节
             let colors = rd_u32(32);
-            let n = if colors == 0 { 1usize << bit_count } else { colors as usize };
+            let n = if colors == 0 {
+                1usize << bit_count
+            } else {
+                colors as usize
+            };
             pixel_offset += n * 4;
         }
 
@@ -490,7 +492,9 @@ mod clipboard {
         }
 
         // 下面复用 image crate 编码为 PNG
-        Some(crate::mods::clipboard_image::encode_rgba_to_png(&rgba, w as u32, h as u32)?)
+        Some(crate::mods::clipboard_image::encode_rgba_to_png(
+            &rgba, w as u32, h as u32,
+        )?)
     }
 }
 
@@ -532,9 +536,7 @@ fn probe_size(path: &std::path::Path) -> (i64, i64) {
 /// 剪贴板可能同时包含多张图（多选图片文件复制），因此返回数组。
 /// 前端据此提示"已暂存 N 张"。
 #[tauri::command]
-pub fn capture_clipboard_image(
-    state: State<'_, ImageDbState>,
-) -> Result<Vec<StagedImage>, String> {
+pub fn capture_clipboard_image(state: State<'_, ImageDbState>) -> Result<Vec<StagedImage>, String> {
     let clips = read_images()?;
     if clips.is_empty() {
         return Err("剪贴板里没有图片".to_string());
@@ -769,11 +771,9 @@ pub fn image_stats(state: State<'_, ImageDbState>) -> Result<serde_json::Value, 
         .map_err(|e| e.to_string())?;
 
     let uploaded: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM images WHERE uploaded = 1",
-            [],
-            |r| r.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM images WHERE uploaded = 1", [], |r| {
+            r.get(0)
+        })
         .map_err(|e| e.to_string())?;
 
     Ok(serde_json::json!({
@@ -1014,19 +1014,31 @@ fn humanize_ssh_error(raw: &str, key_used: Option<&str>) -> String {
     }
 
     if last.contains("No such file or directory") {
-        return format!("目标路径不存在，请先在服务器上创建或修改目标路径。原始信息：{}", last);
+        return format!(
+            "目标路径不存在，请先在服务器上创建或修改目标路径。原始信息：{}",
+            last
+        );
     }
 
     if last.contains("Connection timed out") || last.contains("Connection refused") {
-        return format!("无法连接到主机（网络不通或被防火墙拦截）。原始信息：{}", last);
+        return format!(
+            "无法连接到主机（网络不通或被防火墙拦截）。原始信息：{}",
+            last
+        );
     }
 
     if last.contains("Host key verification failed") {
-        return format!("主机密钥校验失败，请清理 known_hosts 中该主机的记录。原始信息：{}", last);
+        return format!(
+            "主机密钥校验失败，请清理 known_hosts 中该主机的记录。原始信息：{}",
+            last
+        );
     }
 
     if last.contains("Load key") || last.contains("invalid format") {
-        return format!("私钥无法加载（路径错误或文件不是有效私钥）。原始信息：{}", last);
+        return format!(
+            "私钥无法加载（路径错误或文件不是有效私钥）。原始信息：{}",
+            last
+        );
     }
 
     format!("连接失败：{}", last)
@@ -1034,7 +1046,10 @@ fn humanize_ssh_error(raw: &str, key_used: Option<&str>) -> String {
 
 /// 测试与主机的连通性：ssh 执行一次 echo
 #[tauri::command]
-pub async fn test_ssh_host(host_id: i64, state: State<'_, ImageDbState>) -> Result<serde_json::Value, String> {
+pub async fn test_ssh_host(
+    host_id: i64,
+    state: State<'_, ImageDbState>,
+) -> Result<serde_json::Value, String> {
     let host = {
         let conn = state
             .conn
@@ -1150,7 +1165,11 @@ pub async fn transfer_images(
         let mut out = Vec::new();
         for id in &ids {
             if let Ok(row) = stmt.query_row(params![id], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             }) {
                 out.push(row);
             }
@@ -1201,7 +1220,11 @@ pub async fn transfer_images(
             Ok(out) => {
                 let err = String::from_utf8_lossy(&out.stderr);
                 // 同一个认证问题会在每张图上重复，翻译一次即可读
-                errors.push(format!("{}：{}", file_name, humanize_ssh_error(&err, key_used.as_deref())));
+                errors.push(format!(
+                    "{}：{}",
+                    file_name,
+                    humanize_ssh_error(&err, key_used.as_deref())
+                ));
             }
             Err(e) => {
                 errors.push(format!("{}：无法启动 scp（{}）", file_name, e));

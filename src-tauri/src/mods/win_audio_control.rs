@@ -21,10 +21,10 @@ use windows::Win32::System::Threading::PROCESS_NAME_FORMAT;
 
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
-use windows::Win32::Media::Audio::AUDIO_VOLUME_NOTIFICATION_DATA;
 use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
 };
+use windows::Win32::Media::Audio::AUDIO_VOLUME_NOTIFICATION_DATA;
 
 /// 系统主音量变化事件名（前端 `listen` 使用）
 pub const SYSTEM_VOLUME_CHANGED_EVENT: &str = "system-volume-changed";
@@ -143,7 +143,9 @@ pub fn stop_system_volume_listener() -> windows::core::Result<()> {
     if let Some(guard) = slot.take() {
         unsafe {
             // 注销失败不视为致命错误：对象析构时系统最终会清理。
-            let _ = guard.endpoint.UnregisterControlChangeNotify(&guard.notifier);
+            let _ = guard
+                .endpoint
+                .UnregisterControlChangeNotify(&guard.notifier);
         }
     }
 

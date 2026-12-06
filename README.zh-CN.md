@@ -11,20 +11,19 @@
 | 模块 | 说明 |
 | --- | --- |
 | 📊 系统控制 | 查看硬件信息、管理进程 |
-| 📺 频道 | 记录各平台关注的博主与喜欢的视频 |
-| ⌨️ 打字练习 | 对着段落打字，逐字符高亮对比，划词即可查看翻译 |
+| ⌨️ 打字练习 | 输入 Quote 自动调用百度翻译，译文可修改后保存；列表管理已收藏的句子 |
 | 🔧 外设调试 | 打印机（TCP 上的 ESC/POS）与串口监视（ESP32）合并在同一页 |
-| 🖼️ 图片暂存 | 一键把剪贴板图片存入临时图库，再经 scp 传到远程主机 |
+| 🖼️ 个人媒体 | 一键把剪贴板图片存入临时图库，再经 scp 传到远程主机；支持屏幕录制 |
 | 🚀 版本发布 | 选择项目文件夹，依次完成改版本号 / 构建 / 提取产物 / 提交 / 推送，每步均可选做 |
+| 🧪 硬件实验室 | 录入 CPU、主板、机箱等部件，按主板槽位组装装机单，并检查搭配是否兼容 |
 
 ![系统控制](assets/doc/sys.png)
-![频道](assets/doc/cannel.png)
 ![打字练习](assets/doc/eng_type.png)
 ![外设调试](assets/doc/device.png)
-![图片暂存](assets/doc/pic_save.png)
+![个人媒体](assets/doc/pic_save.png)
 ![版本发布](assets/doc/bundle.png)
 
-已下线模块的截图保留在 `assets/history/`。
+已下线模块的代码保留在 `deprecated/`，截图保留在 `assets/history/`。
 
 ### 系统架构
 - 页面：使用React+Unocss+Typescript开发页面
@@ -54,6 +53,7 @@ redwind/
 ├── assets      放一些图片。assets/doc 是当前模块的截图，assets/history 保留已下线模块的截图
 ├── client      客户端，所有的客户端渲染相关的页面和组件都在这个文件夹中
 ├── commands    一些指令，用来升级版本，快速启动项目等
+├── deprecated  已下线模块的代码，仅供参考，不参与编译，也不在应用内展示
 ├── release     软件各个版本的安装包
 ├── server      已下线的 Fastify（Node）服务，仅供参考，不属于应用的一部分
 ├── src-tauri   Rust构建的后端，用来启动作为后端配合客户端页面启动进程，提供对接系统的一些功能

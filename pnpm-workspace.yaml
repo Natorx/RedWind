@@ -8,3 +8,7 @@ packages:
   - 'server'
   # 注意: src-tauri 是 Tauri 的后端（通常是 Rust），它不由 pnpm 管理，
   # 因此不需要也不应该包含在 pnpm 工作区中。
+allowBuilds:
+  '@swc/core': true
+  bcrypt: true
+  esbuild: true

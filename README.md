@@ -10,20 +10,19 @@ All features below are local; no server or external service is required.
 | Module | Description |
 | --- | --- |
 | 📊 System Control | Hardware info and process management |
-| 📺 Channel | Track the creators and videos you follow across platforms |
-| ⌨️ Typing Practice | Type along with a passage, character-by-character highlighting, select text to translate |
+| ⌨️ Typing Practice | Save quotes with automatic Baidu translation; edit the translation before saving |
 | 🔧 Peripheral Debug | Printer (ESC/POS over TCP) and serial monitor (ESP32) on one page |
 | 🖼️ Image Stage | Stash clipboard images with one click, then transfer them to a remote host over scp |
 | 🚀 Release | Point at a project folder, then run version bump / build / artifact export / commit / push — each step optional |
+| 🧪 Hardware Lab | Build a component library, assemble builds under motherboard slot limits, and check compatibility |
 
 ![System Control](assets/doc/sys.png)
-![Channel](assets/doc/cannel.png)
 ![Typing Practice](assets/doc/eng_type.png)
 ![Peripheral Debug](assets/doc/device.png)
 ![Image Stage](assets/doc/pic_save.png)
 ![Release](assets/doc/bundle.png)
 
-Screenshots of retired modules are kept under `assets/history/`.
+Retired module code is kept under `deprecated/`; screenshots are kept under `assets/history/`.
 
 ### System Architecture
 - Frontend: React + Unocss + TypeScript.
@@ -55,6 +54,7 @@ redwind/
 ├── assets         Images. `assets/doc` holds screenshots of the current modules, `assets/history` keeps those of retired ones.
 ├── client         Client side; all pages and components related to client-side rendering are in this folder.
 ├── commands       Some commands used to upgrade versions, quickly start the project, etc.
+├── deprecated     Retired module code kept for reference; not compiled or shown in the app.
 ├── release        Installation packages for various versions of the software.
 ├── server         Retired Fastify (Node.js) service, kept for reference; not part of the app.
 ├── src-tauri      Backend built with Rust, used to launch processes and provide system integration functionalities as a backend for the client page.

@@ -8,6 +8,7 @@ use sysinfo::System;
 
 fn main() {
     dotenv::dotenv().ok();
+    mods::data_transfer::apply_pending_import();
     let typing_db_state = mods::typing::init_typing_db_state();
     let image_db_state = mods::clipboard_image::init_image_db_state();
     let serial_state = mods::serial::SerialState::new();
@@ -21,6 +22,10 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            mods::screenshot_monitor::start(app.handle().clone());
+            Ok(())
+        })
         .manage(mods::hardinfo::AppState {
             sys: Mutex::new(System::new_all()),
         })
@@ -73,6 +78,9 @@ fn main() {
             mods::serial::serial_set_signals,
             // 个人媒体
             mods::clipboard_image::capture_clipboard_image,
+            mods::clipboard_image::copy_image_to_clipboard,
+            mods::clipboard_image::get_screenshot_settings,
+            mods::clipboard_image::set_screenshot_settings,
             mods::clipboard_image::list_images,
             mods::clipboard_image::update_image_title,
             mods::clipboard_image::delete_image,
@@ -111,6 +119,9 @@ fn main() {
             mods::release::save_release_config,
             mods::release::list_release_configs,
             mods::release::delete_release_config,
+            // 全局数据导入 / 导出
+            mods::data_transfer::export_data_zip,
+            mods::data_transfer::import_data_zip,
             // 硬件实验室 - 部件库
             mods::hardware_lab::list_hardware_components,
             mods::hardware_lab::create_hardware_component,

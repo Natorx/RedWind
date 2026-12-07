@@ -7,9 +7,11 @@
  *                     src-tauri/src/mods/screen_recording.rs
  */
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clipboard,
+  Copy,
   Trash2,
   Upload,
   FolderOpen,
@@ -24,6 +26,7 @@ import {
   Square,
   ChevronDown,
   Video,
+  Camera,
 } from 'lucide-react';
 import PageBox from '../components/PageBox';
 import Modal from '../components/Modal';
@@ -44,6 +47,11 @@ interface StagedImage {
   created_at: string;
   uploaded: boolean;
   uploaded_to: string;
+}
+
+interface ScreenshotSettings {
+  enabled: boolean;
+  auto_save: boolean;
 }
 
 interface SshHost {
@@ -195,6 +203,15 @@ const ImageStage: React.FC = () => {
   /** 选中的屏幕；null 表示录全部屏幕 */
   const [recDisplay, setRecDisplay] = useState<number | null>(null);
 
+  /** 全局截图检测设置 */
+  const [shotSettings, setShotSettings] = useState<ScreenshotSettings>({
+    enabled: false,
+    auto_save: false,
+  });
+  const [shotSaving, setShotSaving] = useState(false);
+  /** 当前正在复制到剪贴板的图片 id */
+  const [copyingId, setCopyingId] = useState<number | null>(null);
+
   const selectedHost = useMemo(
     () => hosts.find((h) => h.id === hostId) ?? null,
     [hosts, hostId],
@@ -260,6 +277,55 @@ const ImageStage: React.FC = () => {
     void loadDisplays();
   }, [refresh, loadHosts, loadDisplays]);
 
+  // 全局截图保存 / 自动保存后刷新图库
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void listen('images://changed', () => {
+      if (alive) void refresh();
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, [refresh]);
+
+  const loadShotSettings = useCallback(async () => {
+    try {
+      setShotSettings(
+        await invoke<ScreenshotSettings>('get_screenshot_settings'),
+      );
+    } catch (err) {
+      console.error('加载截图设置失败:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadShotSettings();
+  }, [loadShotSettings]);
+
+  const updateShotSettings = async (enabled: boolean, autoSave: boolean) => {
+    const previous = shotSettings;
+    setShotSettings({ enabled, auto_save: autoSave });
+    setShotSaving(true);
+    try {
+      const saved = await invoke<ScreenshotSettings>(
+        'set_screenshot_settings',
+        { enabled, autoSave },
+      );
+      setShotSettings(saved);
+      showMsg('截图检测设置已保存', 'success', 2000);
+    } catch (err) {
+      setShotSettings(previous);
+      showMsg(`保存截图设置失败：${String(err)}`, 'error', 4000);
+    } finally {
+      setShotSaving(false);
+    }
+  };
+
   /* ---------- 一键暂存剪贴板 ---------- */
 
   const capture = useCallback(async () => {
@@ -281,6 +347,19 @@ const ImageStage: React.FC = () => {
       setCapturing(false);
     }
   }, [capturing, refresh, showMsg]);
+
+  const copyImage = async (img: StagedImage) => {
+    if (copyingId !== null) return;
+    setCopyingId(img.id);
+    try {
+      await invoke('copy_image_to_clipboard', { path: img.path });
+      showMsg('已复制到剪贴板', 'success', 2000);
+    } catch (err) {
+      showMsg(`复制失败：${String(err)}`, 'error', 3000);
+    } finally {
+      setCopyingId(null);
+    }
+  };
 
   // 全局快捷键 Ctrl+Shift+V：截图后不用切回本页也能直接存
   const captureRef = useRef(capture);
@@ -773,14 +852,30 @@ const ImageStage: React.FC = () => {
                           <span className="text-[0.625rem] text-gray-600">
                             {formatTime(img.created_at)}
                           </span>
-                          <button
-                            onClick={() => void removeOne(img)}
-                            title="删除"
-                            className="p-1 rounded bg-gray-700/60 text-gray-300 cursor-pointer
-                                border-none hover:bg-red-500 hover:text-white transition-colors"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => void copyImage(img)}
+                              disabled={copyingId !== null}
+                              title="复制到剪贴板"
+                              className="p-1 rounded bg-gray-700/60 text-gray-300 cursor-pointer
+                                  border-none hover:bg-red-500 hover:text-white transition-colors
+                                  disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {copyingId === img.id ? (
+                                <RefreshCw size={12} className="animate-spin" />
+                              ) : (
+                                <Copy size={12} />
+                              )}
+                            </button>
+                            <button
+                              onClick={() => void removeOne(img)}
+                              title="删除"
+                              className="p-1 rounded bg-gray-700/60 text-gray-300 cursor-pointer
+                                  border-none hover:bg-red-500 hover:text-white transition-colors"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -792,6 +887,74 @@ const ImageStage: React.FC = () => {
 
           {/* 右侧：文件传输（可折叠）+ 屏幕录制 */}
           <aside className="w-full lg:w-80 shrink-0 flex flex-col gap-4 lg:sticky lg:top-6">
+            {/* 截图检测设置 */}
+            <div className="bg-neutral-900/80 rounded-xl border border-red-500/15 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Camera size={15} className="text-red-400" />
+                <h2 className="text-[0.813rem] font-semibold text-white">
+                  截图检测
+                </h2>
+              </div>
+
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <span>
+                  <span className="block text-xs text-gray-200">
+                    检测 PrintScreen
+                  </span>
+                  <span className="block text-[0.688rem] text-gray-500 mt-0.5">
+                    全局监听，Redwind 在后台也能响应
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={shotSettings.enabled}
+                  disabled={shotSaving}
+                  onChange={(e) =>
+                    void updateShotSettings(
+                      e.target.checked,
+                      e.target.checked ? shotSettings.auto_save : false,
+                    )
+                  }
+                  className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                />
+              </label>
+
+              <label
+                className={`mt-3 flex items-start justify-between gap-3 ${
+                  shotSettings.enabled
+                    ? 'cursor-pointer'
+                    : 'opacity-50 cursor-not-allowed'
+                }`}
+              >
+                <span>
+                  <span className="block text-xs text-gray-200">自动保存</span>
+                  <span className="block text-[0.688rem] text-gray-500 mt-0.5">
+                    开启后不弹窗，直接存入图库
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={shotSettings.auto_save}
+                  disabled={!shotSettings.enabled || shotSaving}
+                  onChange={(e) =>
+                    void updateShotSettings(
+                      shotSettings.enabled,
+                      e.target.checked,
+                    )
+                  }
+                  className="mt-0.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                />
+              </label>
+
+              <p className="mt-3 text-[0.625rem] leading-4 text-gray-500">
+                {shotSettings.enabled
+                  ? shotSettings.auto_save
+                    ? '检测到截图后直接保存，不弹窗询问。'
+                    : '检测到截图后弹窗询问是否保存。'
+                  : '开启后才会响应 PrintScreen。'}
+              </p>
+            </div>
+
             {/* ---------------- 文件传输（手风琴） ---------------- */}
             <div className="bg-neutral-900/80 rounded-xl border border-red-500/15 overflow-hidden">
               {/* 标题栏：点击整行切换展开/收起 */}

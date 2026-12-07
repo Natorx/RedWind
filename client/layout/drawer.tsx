@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { Download, Upload } from 'lucide-react';
 import Drawer from '../components/Drawer';
 import Modal from '../components/Modal';
+import { useMsg } from '../components/Msg';
 import { useAccountStore } from '../stores/account'; // 引入账号 store
 import avatar from '../assets/avatar.jpg';
 import useAppStore from '../stores/app';
@@ -8,6 +12,7 @@ import WallpaperSettings from '../components/WallpaperSettings';
 import useWallpaperStore from '../stores/wallpaper';
 
 export const DrawerPage: React.FC = () => {
+  const { showMsg } = useMsg();
   const isSettingsOpen = useAppStore((state) => state.settingOpen);
   const setSettingOpen = useAppStore((state) => state.setSettingOpen);
 
@@ -17,6 +22,8 @@ export const DrawerPage: React.FC = () => {
   const [isPluginModalOpen, setPluginModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false); // 登录 Modal
   const [isWallpaperOpen, setIsWallpaperOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const wallpaper = useWallpaperStore((state) => state.wallpaper);
   const clearWallpaper = useWallpaperStore((state) => state.clearWallpaper);
 
@@ -47,6 +54,51 @@ export const DrawerPage: React.FC = () => {
   // 退出登录
   const handleLogout = () => {
     logout();
+  };
+
+  const exportData = async () => {
+    try {
+      const dest = await save({
+        title: '导出数据',
+        defaultPath: `redwind-data-${new Date().toISOString().slice(0, 10)}.zip`,
+        filters: [{ name: 'Zip 压缩包', extensions: ['zip'] }],
+      });
+      if (typeof dest !== 'string') return;
+
+      setExporting(true);
+      const message = await invoke<string>('export_data_zip', { dest });
+      showMsg(message, 'success', 4000);
+    } catch (e) {
+      showMsg(`导出失败：${String(e)}`, 'error', 5000);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const importData = async () => {
+    try {
+      const src = await open({
+        title: '导入数据',
+        multiple: false,
+        directory: false,
+        filters: [{ name: 'Zip 压缩包', extensions: ['zip'] }],
+      });
+      if (typeof src !== 'string') return;
+      if (
+        !window.confirm(
+          '导入会用 zip 中的 .db 覆盖当前数据库，并自动重启 Redwind。\n导入前会自动备份旧库，是否继续？',
+        )
+      ) {
+        return;
+      }
+
+      setImporting(true);
+      await invoke('import_data_zip', { src });
+      showMsg('导入完成，应用即将重启', 'success', 3000);
+    } catch (e) {
+      showMsg(`导入失败：${String(e)}`, 'error', 5000);
+      setImporting(false);
+    }
   };
 
   return (
@@ -148,6 +200,40 @@ export const DrawerPage: React.FC = () => {
               <span className="text-neutral-300 hover:text-red-400 transition-colors">
                 刷新应用
               </span>
+            </div>
+
+            {/* 数据导入 / 导出 */}
+            <div className="pt-4 border-t border-red-500/20 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[0.688rem] text-neutral-400">
+                  数据备份
+                </span>
+                <span className="text-10px text-neutral-600">.db → .zip</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void exportData()}
+                  disabled={exporting || importing}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-2 text-xs text-red-300 transition-colors cursor-pointer hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Download size={12} />
+                  {exporting ? '导出中…' : '导出数据'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void importData()}
+                  disabled={exporting || importing}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-2 py-2 text-xs text-neutral-300 transition-colors cursor-pointer hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Upload size={12} />
+                  {importing ? '导入中…' : '导入数据'}
+                </button>
+              </div>
+              <p className="text-[0.625rem] leading-4 text-neutral-600">
+                导出/导入数据目录下的全部
+                .db；导入会覆盖数据库并自动重启，导入前自动备份旧库。
+              </p>
             </div>
 
             {/* 操作按钮 */}

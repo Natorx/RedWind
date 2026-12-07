@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::mods::path_set;
 
@@ -360,7 +360,16 @@ pub fn start_screen_recording(
 
 /// 结束录屏：通知 ffmpeg 收尾，等待封装完成后返回文件信息
 #[tauri::command]
-pub fn stop_screen_recording(state: State<'_, RecordingState>) -> Result<StopResult, String> {
+pub async fn stop_screen_recording(app: AppHandle) -> Result<StopResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RecordingState>();
+        stop_screen_recording_blocking(state.inner())
+    })
+    .await
+    .map_err(|e| format!("结束录屏任务失败：{e}"))?
+}
+
+fn stop_screen_recording_blocking(state: &RecordingState) -> Result<StopResult, String> {
     // 先把句柄摘出来，释放锁，避免等待期间一直占着锁
     let active = {
         let mut guard = state.inner.lock().map_err(|e| e.to_string())?;

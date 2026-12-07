@@ -411,7 +411,13 @@ pub fn hidden_command(program: &str) -> std::process::Command {
 
 /// 扫描一个目录，识别项目类型、版本号位置、构建与产物路径
 #[tauri::command]
-pub fn scan_project(root: String) -> Result<ProjectInfo, String> {
+pub async fn scan_project(root: String) -> Result<ProjectInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_project_blocking(root))
+        .await
+        .map_err(|e| format!("扫描项目任务失败：{e}"))?
+}
+
+fn scan_project_blocking(root: String) -> Result<ProjectInfo, String> {
     let root_path = PathBuf::from(&root);
     if !root_path.is_dir() {
         return Err(format!("目录不存在：{}", root));
@@ -1122,7 +1128,20 @@ pub fn run_installer(path: String) -> Result<String, String> {
 
 /// 把产物目录里的文件复制到目标目录，返回复制明细
 #[tauri::command]
-pub fn extract_artifacts(
+pub async fn extract_artifacts(
+    root: String,
+    artifact_dir: String,
+    dest: String,
+    exts: Vec<String>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        extract_artifacts_blocking(root, artifact_dir, dest, exts)
+    })
+    .await
+    .map_err(|e| format!("提取产物任务失败：{e}"))?
+}
+
+fn extract_artifacts_blocking(
     root: String,
     artifact_dir: String,
     dest: String,
@@ -1197,7 +1216,13 @@ pub fn extract_artifacts(
 
 /// git add -A 并提交
 #[tauri::command]
-pub fn git_commit(root: String, message: String) -> Result<String, String> {
+pub async fn git_commit(root: String, message: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git_commit_blocking(root, message))
+        .await
+        .map_err(|e| format!("git 提交任务失败：{e}"))?
+}
+
+fn git_commit_blocking(root: String, message: String) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("提交备注不能为空".to_string());
     }
@@ -1231,7 +1256,13 @@ pub fn git_commit(root: String, message: String) -> Result<String, String> {
 
 /// 推送到上游分支
 #[tauri::command]
-pub fn git_push(root: String, force: bool) -> Result<String, String> {
+pub async fn git_push(root: String, force: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git_push_blocking(root, force))
+        .await
+        .map_err(|e| format!("git 推送任务失败：{e}"))?
+}
+
+fn git_push_blocking(root: String, force: bool) -> Result<String, String> {
     let p = PathBuf::from(&root);
     let args: Vec<&str> = if force {
         vec!["push", "--force-with-lease"]
@@ -1251,7 +1282,13 @@ pub fn git_push(root: String, force: bool) -> Result<String, String> {
 
 /// 查询 git 状态摘要（供界面显示）
 #[tauri::command]
-pub fn git_status(root: String) -> Result<serde_json::Value, String> {
+pub async fn git_status(root: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git_status_blocking(root))
+        .await
+        .map_err(|e| format!("git 状态任务失败：{e}"))?
+}
+
+fn git_status_blocking(root: String) -> Result<serde_json::Value, String> {
     let p = PathBuf::from(&root);
     if !p.join(".git").exists() {
         return Ok(serde_json::json!({ "isRepo": false }));

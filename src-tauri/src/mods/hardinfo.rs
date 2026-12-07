@@ -3,7 +3,7 @@ description:获取硬件信息*/
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use sysinfo::{Components, Cpu, Disks, Networks, System};
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 #[derive(Serialize, Clone)]
 pub struct HardwareInfo {
@@ -64,7 +64,16 @@ pub struct AppState {
 }
 
 #[tauri::command]
-pub fn get_hardware_info(state: State<AppState>) -> HardwareInfo {
+pub async fn get_hardware_info(app: AppHandle) -> Result<HardwareInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        get_hardware_info_blocking(&state)
+    })
+    .await
+    .map_err(|e| format!("硬件信息任务失败：{e}"))
+}
+
+fn get_hardware_info_blocking(state: &AppState) -> HardwareInfo {
     let mut sys = state.sys.lock().unwrap();
     sys.refresh_all();
 
@@ -313,7 +322,13 @@ pub struct ProcessInfo {
 
 /// 获取「有 GUI 的应用」进程列表（只返回拥有可见窗口的进程）
 #[tauri::command]
-pub fn get_process() -> Vec<ProcessInfo> {
+pub async fn get_process() -> Vec<ProcessInfo> {
+    tauri::async_runtime::spawn_blocking(get_process_blocking)
+        .await
+        .unwrap_or_default()
+}
+
+fn get_process_blocking() -> Vec<ProcessInfo> {
     let mut sys = System::new_all();
     sys.refresh_all();
 
@@ -365,7 +380,13 @@ pub fn get_process() -> Vec<ProcessInfo> {
 
 // 杀死进程
 #[tauri::command]
-pub fn kill_process(pid: u32) -> Result<String, String> {
+pub async fn kill_process(pid: u32) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || kill_process_blocking(pid))
+        .await
+        .map_err(|e| format!("结束进程任务失败：{e}"))?
+}
+
+fn kill_process_blocking(pid: u32) -> Result<String, String> {
     let mut sys = System::new_all();
     sys.refresh_all();
 

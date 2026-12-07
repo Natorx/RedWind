@@ -10,6 +10,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import BuildProgress from './pages/BuildProgress';
 import WallpaperLayer from './components/WallpaperLayer';
 import useWallpaperStore from './stores/wallpaper';
+import ScreenshotPrompt from './components/ScreenshotPrompt';
+import ScreenshotAutoSaveToast from './components/ScreenshotAutoSaveToast';
 
 function MainApp() {
   const activeItem = useAppStore((state) => state.activeItem);
@@ -63,6 +65,8 @@ function MainApp() {
           <DrawerPage />
         </div>
       </div>
+      <ScreenshotPrompt />
+      <ScreenshotAutoSaveToast />
       <MsgContainer />
     </>
   );

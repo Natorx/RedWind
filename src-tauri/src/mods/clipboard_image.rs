@@ -17,11 +17,11 @@ description: 「个人媒体」模块 —— 一键把剪贴板里的图片存�
   - 传输走系统自带 OpenSSH 的 scp，避免引入体积庞大的 SSH 库。
 */
 
-use rusqlite::{params, Connection, Result as SqliteResult};
+use rusqlite::{params, Connection, OptionalExtension, Result as SqliteResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::mods::path_set;
 
@@ -52,6 +52,15 @@ pub struct StagedImage {
     pub uploaded: bool,
     /// 最近一次传输的目标，形如 user@host:/path
     pub uploaded_to: String,
+}
+
+/// 全局截图检测设置
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+pub struct ScreenshotSettings {
+    /// 是否监听 PrintScreen
+    pub enabled: bool,
+    /// 检测到后是否直接保存（不弹窗询问）
+    pub auto_save: bool,
 }
 
 /// 可传输的目标主机
@@ -159,6 +168,20 @@ pub fn init_image_table(conn: &Connection) -> SqliteResult<()> {
             key_path TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS image_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )",
+        [],
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO image_settings (key, value) VALUES
+            ('screenshot_enabled', '0'),
+            ('screenshot_auto_save', '0')",
         [],
     )?;
 
@@ -535,8 +558,70 @@ fn probe_size(path: &std::path::Path) -> (i64, i64) {
 ///
 /// 剪贴板可能同时包含多张图（多选图片文件复制），因此返回数组。
 /// 前端据此提示"已暂存 N 张"。
+/// 读取全局截图检测设置
+pub fn load_screenshot_settings(conn: &Connection) -> SqliteResult<ScreenshotSettings> {
+    let enabled: String = conn
+        .query_row(
+            "SELECT value FROM image_settings WHERE key = 'screenshot_enabled'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| "0".to_string());
+    let auto_save: String = conn
+        .query_row(
+            "SELECT value FROM image_settings WHERE key = 'screenshot_auto_save'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| "0".to_string());
+    Ok(ScreenshotSettings {
+        enabled: enabled == "1",
+        auto_save: auto_save == "1",
+    })
+}
+
 #[tauri::command]
-pub fn capture_clipboard_image(state: State<'_, ImageDbState>) -> Result<Vec<StagedImage>, String> {
+pub fn get_screenshot_settings(
+    state: State<'_, ImageDbState>,
+) -> Result<ScreenshotSettings, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| format!("Failed to lock mutex: {}", e))?;
+    load_screenshot_settings(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_screenshot_settings(
+    state: State<'_, ImageDbState>,
+    enabled: bool,
+    auto_save: bool,
+) -> Result<ScreenshotSettings, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| format!("Failed to lock mutex: {}", e))?;
+    let enabled_value = if enabled { "1" } else { "0" };
+    let auto_save_value = if auto_save { "1" } else { "0" };
+    conn.execute(
+        "INSERT INTO image_settings (key, value) VALUES ('screenshot_enabled', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![enabled_value],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO image_settings (key, value) VALUES ('screenshot_auto_save', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![auto_save_value],
+    )
+    .map_err(|e| e.to_string())?;
+    load_screenshot_settings(&conn).map_err(|e| e.to_string())
+}
+
+/// 读取剪贴板里的图片并保存到图库；供命令和全局截图监听复用
+pub fn capture_clipboard_to_db(state: &ImageDbState) -> Result<Vec<StagedImage>, String> {
     let clips = read_images()?;
     if clips.is_empty() {
         return Err("剪贴板里没有图片".to_string());
@@ -592,6 +677,52 @@ pub fn capture_clipboard_image(state: State<'_, ImageDbState>) -> Result<Vec<Sta
     }
 
     Ok(saved)
+}
+
+#[tauri::command]
+pub async fn capture_clipboard_image(app: AppHandle) -> Result<Vec<StagedImage>, String> {
+    let task_app = app.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let state = task_app.state::<ImageDbState>();
+        capture_clipboard_to_db(state.inner())
+    })
+    .await
+    .map_err(|e| format!("截图保存任务失败：{e}"))??;
+    let _ = app.emit("images://changed", ());
+    Ok(saved)
+}
+
+/// 把图库里的图片文件复制到系统剪贴板。
+///
+/// 命令本身是 async 的：图片解码和剪贴板写入放到阻塞线程池，
+/// 避免在 Tauri 主线程上做几百毫秒的 PNG 解码导致界面不跟手。
+#[tauri::command]
+pub async fn copy_image_to_clipboard(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || copy_image_to_clipboard_blocking(&path))
+        .await
+        .map_err(|e| format!("复制任务执行失败：{e}"))?
+}
+
+fn copy_image_to_clipboard_blocking(path: &str) -> Result<(), String> {
+    let file = std::path::PathBuf::from(path.trim());
+    if !file.is_file() {
+        return Err(format!("图片不存在：{}", file.display()));
+    }
+
+    let image = image::open(&file).map_err(|e| format!("读取图片失败：{e}"))?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("打开剪贴板失败：{e}"))?;
+    clipboard
+        .set_image(arboard::ImageData {
+            width: width as usize,
+            height: height as usize,
+            bytes: std::borrow::Cow::Owned(rgba.into_raw()),
+        })
+        .map_err(|e| format!("写入剪贴板失败：{e}"))?;
+
+    Ok(())
 }
 
 /// 去掉文件扩展名，用作默认标题

@@ -1,4 +1,5 @@
 pub mod clipboard_image;
+pub mod data_transfer;
 pub mod hardinfo;
 pub mod hardware_lab;
 pub mod open;
@@ -6,6 +7,7 @@ pub mod path_set;
 pub mod printer;
 pub mod release;
 pub mod screen_recording;
+pub mod screenshot_monitor;
 pub mod serial;
 pub mod translate;
 pub mod typing;
